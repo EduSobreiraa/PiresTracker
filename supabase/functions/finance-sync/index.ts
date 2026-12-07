@@ -3,7 +3,7 @@ import { corsHeaders, handleOptions, jsonResponse } from '../_shared/http.ts'
 import { getItem, createApiKey } from '../_shared/pluggy.ts'
 import { createPluggyFinanceClient } from '../_shared/pluggy-finance.ts'
 import { normalizeAccount, normalizeBill, normalizeTransaction } from '../_shared/finance-normalization.ts'
-import { inheritNewInstallmentCategories } from '../_shared/finance-classification.ts'
+import { financialCleanupCutoff } from '../../../src/finance-history.ts'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const batchSize = 100
@@ -62,7 +62,7 @@ Deno.serve(async (request) => {
     const admin = adminClient()
     const { data: connection, error: connectionError } = await admin
       .from('financial_connections')
-      .select('id, user_id, external_item_id, status, last_synced_at, classification_checkpoint_at')
+      .select('id, user_id, external_item_id, status, last_synced_at')
       .eq('id', connectionId)
       .eq('user_id', userId)
       .maybeSingle()
@@ -137,7 +137,7 @@ Deno.serve(async (request) => {
         billsCount += batch.length
       })
 
-      const transactions = Array.from(transactionsByKey.values())
+      const transactions = Array.from(transactionsByKey.values()).filter(({ transaction_date }) => transaction_date >= financialCleanupCutoff)
       await saveBatches(transactions, async (batch) => {
         const { error } = await admin.from('financial_transactions')
           .upsert(batch, { onConflict: 'account_id,external_transaction_id' })
@@ -145,23 +145,9 @@ Deno.serve(async (request) => {
         transactionsCount += batch.length
       })
 
-      let classification: { inherited: number; error?: string } = { inherited: 0 }
-      let advanceClassificationCheckpoint = true
-      if (connection.classification_checkpoint_at) {
-        try {
-          const result = await inheritNewInstallmentCategories(userId, connection.classification_checkpoint_at)
-          classification = { inherited: result.inherited }
-        } catch (cause) {
-          classification.error = errorCode(cause)
-          advanceClassificationCheckpoint = false
-        }
-      }
-
       const finishedAt = new Date().toISOString()
-      const connectionUpdate: { last_synced_at: string; classification_checkpoint_at?: string } = { last_synced_at: finishedAt }
-      if (advanceClassificationCheckpoint) connectionUpdate.classification_checkpoint_at = finishedAt
       const { error: connectionUpdateError } = await admin.from('financial_connections')
-        .update(connectionUpdate)
+        .update({ last_synced_at: finishedAt })
         .eq('id', connection.id)
         .eq('user_id', userId)
       if (connectionUpdateError) throw new Error('FINANCIAL_CONNECTION_UPDATE_FAILED')
@@ -172,7 +158,7 @@ Deno.serve(async (request) => {
         .eq('user_id', userId)
       if (executionUpdateError) throw new Error('FINANCIAL_SYNC_FINISH_FAILED')
 
-      return jsonResponse({ syncId: execution.id, status: 'SUCCEEDED', accountsCount, transactionsCount, billsCount, classification })
+      return jsonResponse({ syncId: execution.id, status: 'SUCCEEDED', accountsCount, transactionsCount, billsCount })
     } catch (cause) {
       const code = errorCode(cause)
       const finishedAt = new Date().toISOString()

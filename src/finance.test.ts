@@ -8,24 +8,25 @@ const ownerId = '00000000-0000-4000-8000-000000000501'
 const connectionId = '00000000-0000-4000-8000-000000000502'
 
 describe('financial history cutoff', () => {
-  it('hides every transaction before October 7, including credits and installments', () => {
+  it('hides every transaction before November 1, including credits and installments', () => {
     const base = { amount: -20, transaction_date: '2026-10-06', installment_number: null, total_installments: null }
     const installment = { ...base, installment_number: 1, total_installments: 3 }
     const credit = { ...base, amount: 20 }
     expect(keepFinancialTransaction(base)).toBe(false)
     expect(keepFinancialTransaction(installment)).toBe(false)
-    expect(keepFinancialTransaction({ ...base, transaction_date: '2026-10-07' })).toBe(true)
+    expect(keepFinancialTransaction({ ...base, transaction_date: '2026-11-01' })).toBe(true)
     expect(keepFinancialTransaction(credit)).toBe(false)
   })
 })
 
 describe('financial presentation', () => {
-  it('lists only transactions without either manual or AI category', () => {
-    const base = { amount: 20, transaction_date: '2026-10-18', installment_number: null, total_installments: null, manual_category: null, ai_category: null }
+  it('lists transactions without a manual category, even if an old AI value exists', () => {
+    const base = { amount: 20, transaction_date: '2026-11-18', installment_number: null, total_installments: null, manual_category: null, ai_category: null }
     expect(needsFinancialCategory(base)).toBe(true)
-    expect(needsFinancialCategory({ ...base, transaction_date: '2026-10-06' })).toBe(false)
+    expect(needsFinancialCategory({ ...base, transaction_date: '2026-10-31' })).toBe(false)
     expect(needsFinancialCategory({ ...base, manual_category: 'compras' })).toBe(false)
-    expect(needsFinancialCategory({ ...base, ai_category: 'compras' })).toBe(false)
+    const staleAiSuggestion = { ...base, ai_category: 'compras' }
+    expect(needsFinancialCategory(staleAiSuggestion)).toBe(true)
   })
 
   it('estimates only the current open bill month, excluding later installments and bill payments', () => {
@@ -68,7 +69,7 @@ describe('financial data access', () => {
         const rows: Record<string, unknown[]> = {
           financial_connections: [{ id: connectionId, user_id: ownerId, provider: 'pluggy', external_item_id: 'private-item-id', institution_name: 'Nubank', status: 'ACTIVE', last_synced_at: null, classification_checkpoint_at: null, next_auto_sync_at: null, consent_expires_at: null, created_at: '2026-10-13T00:00:00Z', updated_at: '2026-10-13T00:00:00Z' }],
           financial_accounts: [],
-          financial_transactions: [{ id: 'transaction-1', user_id: ownerId, account_id: 'account-1', external_transaction_id: 'provider-transaction', transaction_date: '2026-10-12', amount: -42.5, currency_code: 'BRL', description: 'Mercado', merchant_name: 'Mercado', provider_type: 'DEBIT', operation_type: 'PAGAMENTO', status: 'PENDING', provider_category: 'Groceries', manual_category: null, installment_number: null, total_installments: null, purchase_date: null, external_bill_id: null, bill_post_date: null, bill_forecast_month: null, raw_metadata: {}, last_synced_at: '2026-10-13T00:00:00Z', created_at: '2026-10-13T00:00:00Z', updated_at: '2026-10-13T00:00:00Z' }],
+          financial_transactions: [{ id: 'transaction-1', user_id: ownerId, account_id: 'account-1', external_transaction_id: 'provider-transaction', transaction_date: '2026-11-12', amount: -42.5, currency_code: 'BRL', description: 'Mercado', merchant_name: 'Mercado', provider_type: 'DEBIT', operation_type: 'PAGAMENTO', status: 'PENDING', provider_category: 'Groceries', manual_category: null, ai_category: null, ai_classified_at: null, is_necessary: null, installment_number: null, total_installments: null, purchase_date: null, external_bill_id: null, bill_post_date: null, bill_forecast_month: null, raw_metadata: {}, last_synced_at: '2026-11-13T00:00:00Z', created_at: '2026-11-13T00:00:00Z', updated_at: '2026-11-13T00:00:00Z' }],
           financial_bills: [],
           financial_sync_executions: [],
         }
@@ -80,11 +81,11 @@ describe('financial data access', () => {
     const workspace = await dataAccess.loadFinancialWorkspace()
     expect(workspace.connections.map(({ institution_name }) => institution_name)).toEqual(['Nubank'])
     expect(workspace.transactions.map(({ description, status }) => [description, status])).toEqual([['Mercado', 'PENDING']])
-    expect(requestedTables.sort()).toEqual(['financial_accounts', 'financial_bills', 'financial_connections', 'financial_sync_executions', 'financial_transactions'])
+    expect(requestedTables.sort()).toEqual(['financial_accounts', 'financial_bills', 'financial_budgets', 'financial_connections', 'financial_sync_executions', 'financial_transactions'])
     expect(requestedQueries.every((url) => url.searchParams.get('user_id') === `eq.${ownerId}`)).toBe(true)
-    expect(requestedQueries.find((url) => url.pathname.endsWith('/financial_transactions'))?.searchParams.get('transaction_date')).toBe('gte.2026-10-07')
+    expect(requestedQueries.find((url) => url.pathname.endsWith('/financial_transactions'))?.searchParams.get('transaction_date')).toBe('gte.2026-11-01')
 
-    await expect(dataAccess.syncFinancialConnection(connectionId)).resolves.toEqual({ accountsCount: 2, transactionsCount: 3, billsCount: 1, inheritedInstallmentsCount: 1, classificationError: null })
+    await expect(dataAccess.syncFinancialConnection(connectionId)).resolves.toEqual({ accountsCount: 2, transactionsCount: 3, billsCount: 1 })
     expect(syncBody).toEqual({ connectionId })
   })
 

@@ -50,7 +50,7 @@ Deno.serve(async (request) => {
     const today = bahiaToday()
     const admin = adminClient()
     const [transactions, routineItems, completions] = await Promise.all([
-      admin.from('financial_transactions').select('transaction_date, amount, manual_category, ai_category, is_necessary, installment_number, total_installments').eq('user_id', user.id).gte('transaction_date', financialAdviceStartDate(today)).lte('transaction_date', today).limit(1000),
+      admin.from('financial_transactions').select('transaction_date, amount, manual_category, is_necessary, installment_number, total_installments').eq('user_id', user.id).gte('transaction_date', financialAdviceStartDate(today)).lte('transaction_date', today).limit(1000),
       admin.from('routine_items').select('id, weekday, category, is_trackable, active').eq('user_id', user.id).eq('active', true).limit(200),
       admin.from('completions').select('routine_item_id, local_date, completed_at').eq('user_id', user.id).gte('local_date', addDays(today, -27)).lte('local_date', today).limit(500),
     ])

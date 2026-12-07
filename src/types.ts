@@ -53,6 +53,7 @@ export type FinancialTransaction = { id: string; user_id: string; account_id: st
 export type FinancialArchivedTransaction = { id: string; user_id: string; source_row: number; transaction_date: string; history: string; description: string; amount: number; balance: number; created_at: string }
 export type FinancialBill = { id: string; user_id: string; account_id: string; external_bill_id: string; due_date: string; closing_date: string | null; total_amount: number; currency_code: string; minimum_payment_amount: number | null; allows_installments: boolean | null; raw_metadata: Json; last_synced_at: string; created_at: string; updated_at: string }
 export type FinancialSyncExecution = { id: string; user_id: string; connection_id: string; status: 'RUNNING' | 'SUCCEEDED' | 'FAILED'; accounts_count: number; transactions_count: number; bills_count: number; error_code: string | null; started_at: string; finished_at: string | null }
+export type FinancialBudget = { id: string; user_id: string; month: string; monthly_limit: number; category_limits: Partial<Record<FinancialCategory, number>>; created_at: string; updated_at: string }
 
 type RoutineItemRow = Omit<RoutineItem, 'category' | 'user_id'> & { category: string; user_id: string; created_at: string }
 type CompletionRow = Omit<Completion, 'user_id'> & { user_id: string; created_at: string }
@@ -168,6 +169,12 @@ export type Database = {
           referencedRelation: 'financial_connections'
           referencedColumns: ['id', 'user_id']
         }]
+      }
+      financial_budgets: {
+        Row: FinancialBudget
+        Insert: Omit<FinancialBudget, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string }
+        Update: Partial<Omit<FinancialBudget, 'id' | 'user_id' | 'month' | 'created_at'>>
+        Relationships: []
       }
     }
     Views: Record<string, never>

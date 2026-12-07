@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { categories, type Completion, type Database, type FinancialAccount, type FinancialBill, type FinancialCategory, type FinancialConnection, type FinancialSyncExecution, type FinancialTransaction, type LifeEvent, type LifeEventDraft, type Project, type ProjectDraft, type ProjectStage, type ProjectStageDraft, type ProjectTask, type ProjectTaskDraft, type ProjectTree, type RoutineDraft, type RoutineItem, type StudyGoal } from './types'
+import { categories, isFinancialCategory, type Completion, type Database, type FinancialAccount, type FinancialBill, type FinancialBudget, type FinancialCategory, type FinancialConnection, type FinancialSyncExecution, type FinancialTransaction, type LifeEvent, type LifeEventDraft, type Project, type ProjectDraft, type ProjectStage, type ProjectStageDraft, type ProjectTask, type ProjectTaskDraft, type ProjectTree, type RoutineDraft, type RoutineItem, type StudyGoal } from './types'
 import { categoryIsTrackable, toggleCompletion } from './domain'
 import { initialRoutine } from './routine'
 import { isStudyGoal } from './studyPlan'
@@ -73,21 +73,19 @@ export type FinancialWorkspace = {
   transactions: FinancialTransaction[]
   bills: FinancialBill[]
   syncExecutions: FinancialSyncExecution[]
+  budgets: FinancialBudget[]
 }
 
-export type FinancialSyncResult = { accountsCount: number; transactionsCount: number; billsCount: number; inheritedInstallmentsCount: number; classificationError: string | null }
+export type FinancialSyncResult = { accountsCount: number; transactionsCount: number; billsCount: number }
 
 function parseFinancialSyncResult(value: unknown): FinancialSyncResult {
   if (typeof value !== 'object' || value === null || !('status' in value) || value.status !== 'SUCCEEDED' || !('accountsCount' in value) || typeof value.accountsCount !== 'number' || !('transactionsCount' in value) || typeof value.transactionsCount !== 'number' || !('billsCount' in value) || typeof value.billsCount !== 'number') {
     throw new Error('A sincronização terminou sem um resumo válido.')
   }
-  const classification = 'classification' in value && typeof value.classification === 'object' && value.classification !== null ? value.classification : null
   return {
     accountsCount: value.accountsCount,
     transactionsCount: value.transactionsCount,
     billsCount: value.billsCount,
-    inheritedInstallmentsCount: classification && 'inherited' in classification && typeof classification.inherited === 'number' ? classification.inherited : 0,
-    classificationError: classification && 'error' in classification && typeof classification.error === 'string' ? classification.error : null,
   }
 }
 
@@ -179,20 +177,33 @@ export function createDataAccess(client: SupabaseClient<Database> | null, userId
     async loadFinancialWorkspace(): Promise<FinancialWorkspace> {
       const ownerId = requireUserId(userId)
       if (!client) throw new Error('Entre em uma sessão Supabase para consultar seus dados financeiros.')
-      const [connections, accounts, transactions, bills, syncExecutions] = await Promise.all([
+      const [connections, accounts, transactions, bills, syncExecutions, budgets] = await Promise.all([
         client.from('financial_connections').select('*').eq('user_id', ownerId).order('institution_name'),
         client.from('financial_accounts').select('*').eq('user_id', ownerId).order('name'),
         // shortcut: only the latest 1000 rows are loaded; paginate when the account history exceeds this limit.
         client.from('financial_transactions').select('*').eq('user_id', ownerId).gte('transaction_date', financialCleanupCutoff).order('transaction_date', { ascending: false }).order('created_at', { ascending: false }).limit(1000),
         client.from('financial_bills').select('*').eq('user_id', ownerId).order('due_date', { ascending: false }).limit(50),
         client.from('financial_sync_executions').select('*').eq('user_id', ownerId).order('started_at', { ascending: false }).limit(20),
+        client.from('financial_budgets').select('*').eq('user_id', ownerId).order('month', { ascending: false }).limit(60),
       ])
       if (connections.error) failure(connections.error)
       if (accounts.error) failure(accounts.error)
       if (transactions.error) failure(transactions.error)
       if (bills.error) failure(bills.error)
       if (syncExecutions.error) failure(syncExecutions.error)
-      return { connections: connections.data, accounts: accounts.data, transactions: transactions.data, bills: bills.data, syncExecutions: syncExecutions.data }
+      if (budgets.error) failure(budgets.error)
+      return { connections: connections.data, accounts: accounts.data, transactions: transactions.data, bills: bills.data, syncExecutions: syncExecutions.data, budgets: budgets.data }
+    },
+    async saveFinancialBudget(month: string, monthlyLimit: number, categoryLimits: Partial<Record<FinancialCategory, number>>): Promise<void> {
+      if (!client) throw new Error('Entre em uma sessão Supabase para salvar o orçamento.')
+      if (!/^\d{4}-\d{2}-01$/.test(month) || !Number.isFinite(monthlyLimit) || monthlyLimit < 0
+        || Object.entries(categoryLimits).some(([category, limit]) => !isFinancialCategory(category) || !Number.isFinite(limit) || (limit ?? -1) < 0)) {
+        throw new Error('Confira os valores do orçamento antes de salvar.')
+      }
+      const { error } = await client.from('financial_budgets').upsert({
+        user_id: requireUserId(userId), month, monthly_limit: monthlyLimit, category_limits: categoryLimits, updated_at: new Date().toISOString(),
+      }, { onConflict: 'user_id,month' })
+      if (error) failure(error)
     },
     async syncFinancialConnection(connectionId: string): Promise<FinancialSyncResult> {
       requireUserId(userId)

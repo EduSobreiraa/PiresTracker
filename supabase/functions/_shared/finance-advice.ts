@@ -1,7 +1,7 @@
 import { financialCategoryLabels, isFinancialCategory, type Completion, type FinancialCategory, type FinancialTransaction, type RoutineItem } from '../../../src/types.ts'
 import { financialCleanupCutoff, keepFinancialTransaction } from '../../../src/finance-history.ts'
 
-type AdviceTransaction = Pick<FinancialTransaction, 'transaction_date' | 'amount' | 'manual_category' | 'ai_category' | 'is_necessary' | 'installment_number' | 'total_installments'>
+type AdviceTransaction = Pick<FinancialTransaction, 'transaction_date' | 'amount' | 'manual_category' | 'is_necessary' | 'installment_number' | 'total_installments'>
 type AdviceRoutineItem = Pick<RoutineItem, 'id' | 'weekday' | 'category' | 'is_trackable' | 'active'>
 type AdviceCompletion = Pick<Completion, 'routine_item_id' | 'local_date' | 'completed_at'>
 
@@ -27,7 +27,7 @@ export function buildFinancialAdviceContext(transactions: AdviceTransaction[], r
     for (const transaction of transactions) {
       if (!keepFinancialTransaction(transaction)) continue
       if (transaction.transaction_date < from || transaction.transaction_date > to || transaction.transaction_date > today || transaction.amount >= 0) continue
-      const category = isFinancialCategory(transaction.manual_category) ? transaction.manual_category : transaction.ai_category
+      const category = transaction.manual_category
       if (!isFinancialCategory(category)) {
         unclassifiedExpenseAmount += Math.abs(transaction.amount)
         unclassifiedExpenseCount++

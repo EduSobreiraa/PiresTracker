@@ -4,16 +4,20 @@ import { currentCardBill, needsFinancialCategory } from './finance-history'
 import type { createDataAccess, FinancialWorkspace } from './data'
 import { financialCategories, financialCategoryLabels, isFinancialCategory, type FinancialAccount, type FinancialConnection, type FinancialSyncExecution, type FinancialTransaction } from './types'
 
-type FinanceAccess = Pick<ReturnType<typeof createDataAccess>, 'loadFinancialWorkspace' | 'syncFinancialConnection' | 'saveFinancialCategory' | 'saveFinancialNecessity'>
+type FinanceAccess = Pick<ReturnType<typeof createDataAccess>, 'loadFinancialWorkspace' | 'syncFinancialConnection' | 'saveFinancialCategory' | 'saveFinancialNecessity' | 'saveFinancialBudget'>
 
 export default function FinanceView({ dataAccess, authenticated }: { dataAccess: FinanceAccess; authenticated: boolean }) {
-  const [workspace, setWorkspace] = useState<FinancialWorkspace>({ connections: [], accounts: [], transactions: [], bills: [], syncExecutions: [] })
+  const [workspace, setWorkspace] = useState<FinancialWorkspace>({ connections: [], accounts: [], transactions: [], bills: [], syncExecutions: [], budgets: [] })
   const [loading, setLoading] = useState(authenticated)
   const [error, setError] = useState('')
   const [syncingConnectionId, setSyncingConnectionId] = useState<string | null>(null)
   const [syncMessage, setSyncMessage] = useState('')
   const [categorySavingId, setCategorySavingId] = useState<string | null>(null)
   const [necessitySavingId, setNecessitySavingId] = useState<string | null>(null)
+  const [budgetMonth, setBudgetMonth] = useState(`${bahiaToday().slice(0, 7)}-01`)
+  const [budgetEditing, setBudgetEditing] = useState(false)
+  const [budgetSaving, setBudgetSaving] = useState(false)
+  const [budgetDraft, setBudgetDraft] = useState<{ monthly: string; categories: Partial<Record<(typeof financialCategories)[number], string>> }>({ monthly: '', categories: {} })
   const autoSyncStartedFor = useRef<FinanceAccess | null>(null)
 
   async function refresh(): Promise<FinancialWorkspace | null> {
@@ -103,6 +107,23 @@ export default function FinanceView({ dataAccess, authenticated }: { dataAccess:
     }
   }
 
+  async function saveBudget(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBudgetSaving(true)
+    setError('')
+    try {
+      const monthly = Number(budgetDraft.monthly)
+      const categories = Object.fromEntries(Object.entries(budgetDraft.categories).filter(([, value]) => value !== '').map(([category, value]) => [category, Number(value)])) as Partial<Record<(typeof financialCategories)[number], number>>
+      await dataAccess.saveFinancialBudget(budgetMonth, monthly, categories)
+      setBudgetEditing(false)
+      await refresh()
+    } catch (cause) {
+      setError(readableFinanceError(cause))
+    } finally {
+      setBudgetSaving(false)
+    }
+  }
+
   const accountById = new Map(workspace.accounts.map((account) => [account.id, account]))
   const connectionById = new Map(workspace.connections.map((connection) => [connection.id, connection]))
   const santanderAccounts = workspace.accounts.filter((account) => account.account_type === 'BANK' && connectionById.get(account.connection_id)?.institution_name.toLocaleLowerCase('pt-BR').includes('santander'))
@@ -116,6 +137,30 @@ export default function FinanceView({ dataAccess, authenticated }: { dataAccess:
   const today = bahiaToday()
   const nubankBill = currentCardBill(nubankBills, workspace.transactions, nubankAccountIds, nubankCurrency ?? 'BRL', today)
   const visibleTransactions = workspace.transactions.filter(needsFinancialCategory)
+  const currentMonth = `${today.slice(0, 7)}-01`
+  const monthTransactions = workspace.transactions.filter((transaction) => transaction.transaction_date.startsWith(budgetMonth.slice(0, 7)))
+  const expenses = monthTransactions.filter((transaction) => transaction.amount < 0 && transaction.operation_type !== 'PAGAMENTO_FATURA' && transaction.manual_category !== 'transferencias' && transaction.manual_category !== 'receitas')
+  const spent = expenses.reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0)
+  const spendingByCategory = new Map<(typeof financialCategories)[number], number>()
+  let uncategorized = 0
+  for (const transaction of expenses) {
+    if (isFinancialCategory(transaction.manual_category) && transaction.manual_category !== 'transferencias' && transaction.manual_category !== 'receitas') spendingByCategory.set(transaction.manual_category, (spendingByCategory.get(transaction.manual_category) ?? 0) + Math.abs(transaction.amount))
+    else if (!transaction.manual_category) uncategorized += Math.abs(transaction.amount)
+  }
+  const activeBudget = workspace.budgets.find((budget) => budget.month === budgetMonth)
+  const monthlyLimit = activeBudget?.monthly_limit ?? null
+  const monthLabel = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${budgetMonth}T12:00:00Z`))
+  const monthCanGoBack = budgetMonth > '2026-11-01'
+  const monthCanGoForward = budgetMonth < currentMonth
+  function shiftBudgetMonth(amount: number) {
+    const date = new Date(`${budgetMonth}T00:00:00Z`)
+    date.setUTCMonth(date.getUTCMonth() + amount)
+    setBudgetMonth(`${date.toISOString().slice(0, 7)}-01`)
+  }
+  function openBudgetEditor() {
+    setBudgetDraft({ monthly: String(activeBudget?.monthly_limit ?? ''), categories: Object.fromEntries(financialCategories.map((category) => [category, activeBudget?.category_limits?.[category] === undefined ? '' : String(activeBudget.category_limits[category])])) })
+    setBudgetEditing(true)
+  }
 
   return <main className="mt-8 min-w-0" aria-labelledby="finance-heading">
     <div className="flex flex-wrap items-end justify-between gap-4">
@@ -129,7 +174,19 @@ export default function FinanceView({ dataAccess, authenticated }: { dataAccess:
     {!authenticated ? <section className="mt-5 rounded-[1.5rem] border border-dashed border-[#cbd7cc] bg-white/70 px-6 py-8" aria-label="Finanças indisponível na demonstração local"><h2 className="font-semibold">Conecte o Supabase para consultar suas finanças.</h2><p className="mt-1 max-w-xl text-sm leading-6 text-muted">A demonstração local não contém dados bancários e não executa sincronizações.</p></section>
       : loading && workspace.connections.length === 0 ? <div role="status" className="mt-5 rounded-2xl border border-[#e4eae4] bg-white p-6 text-sm text-muted">Carregando dados financeiros…</div>
         : error && workspace.connections.length === 0 && workspace.accounts.length === 0 && workspace.transactions.length === 0 && workspace.bills.length === 0 ? <section className="mt-5 rounded-[1.5rem] border border-[#e4eae4] bg-white px-6 py-8"><h2 className="font-semibold">Finanças ainda não está preparada neste projeto Supabase.</h2><p className="mt-1 max-w-xl text-sm leading-6 text-muted">As tabelas financeiras precisam ser aplicadas ao projeto conectado antes de listar instituições e movimentações.</p></section>
-          : <>
+        : <>
+            <section className="mt-6" aria-labelledby="monthly-bi-heading">
+              <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm font-medium capitalize text-muted">Controle mensal</p><h2 id="monthly-bi-heading" className="mt-1 text-2xl font-semibold capitalize tracking-[-.03em]">{monthLabel}</h2></div><div className="flex items-center gap-2 rounded-full border border-[#dce5dd] bg-white px-2 py-1.5"><button type="button" aria-label="Mês anterior" disabled={!monthCanGoBack} onClick={() => shiftBudgetMonth(-1)} className="grid h-8 w-8 place-items-center rounded-full text-lg text-[#365b4b] hover:bg-[#f1f5f0] disabled:opacity-30">‹</button><button type="button" aria-label="Próximo mês" disabled={!monthCanGoForward} onClick={() => shiftBudgetMonth(1)} className="grid h-8 w-8 place-items-center rounded-full text-lg text-[#365b4b] hover:bg-[#f1f5f0] disabled:opacity-30">›</button></div></div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <MetricCard label="Gasto no mês" value={formatMoney(spent, 'BRL')} detail={`${expenses.length} despesas · dados importados do banco`} />
+                <MetricCard label="Orçamento" value={monthlyLimit === null ? 'Defina um teto' : formatMoney(monthlyLimit, 'BRL')} detail={monthlyLimit === null ? 'Seu limite fica salvo para este mês' : `${monthlyLimit > 0 ? Math.round(spent / monthlyLimit * 100) : 0}% do limite mensal`} />
+                <article className={`rounded-[1.35rem] border p-5 ${monthlyLimit !== null && spent > monthlyLimit ? 'border-[#e8c7c2] bg-[#fff8f6]' : 'border-[#dce8d2] bg-[#eaf5da]'}`}><div className="flex items-start justify-between gap-3"><div><p className="text-sm text-[#60736a]">{monthlyLimit === null ? 'Sem orçamento definido' : spent > monthlyLimit ? 'Acima do orçamento' : 'Disponível no mês'}</p><p className="mt-2 text-2xl font-semibold tracking-[-.04em]">{monthlyLimit === null ? '—' : formatMoney(Math.abs(monthlyLimit - spent), 'BRL')}</p></div><button type="button" onClick={openBudgetEditor} className="rounded-full border border-[#cad8c9] bg-white/70 px-3 py-2 text-xs font-medium text-[#315845] hover:bg-white">{activeBudget ? 'Editar limite' : 'Definir budget'}</button></div>{monthlyLimit !== null && <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/80"><div className={`h-full rounded-full ${spent > monthlyLimit ? 'bg-[#b55146]' : 'bg-[#8daf42]'}`} style={{ width: `${monthlyLimit > 0 ? Math.min(spent / monthlyLimit * 100, 100) : 0}%` }} /></div>}</article>
+              </div>
+              <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_1fr]">
+                <section className="rounded-[1.35rem] border border-[#e2e9e2] bg-white p-5" aria-labelledby="category-budget-heading"><div className="flex items-center justify-between gap-3"><div><h3 id="category-budget-heading" className="font-semibold">Orçamento por categoria</h3><p className="mt-1 text-xs text-muted">Limites e gastos categorizados manualmente</p></div><button type="button" onClick={openBudgetEditor} className="rounded-full border border-[#dce5dd] px-3 py-2 text-xs font-medium text-[#315845]">Editar</button></div><div className="mt-3 divide-y divide-[#edf0ed]">{financialCategories.filter((category) => category !== 'transferencias' && category !== 'receitas' && ((spendingByCategory.get(category) ?? 0) > 0 || activeBudget?.category_limits?.[category] !== undefined)).map((category) => { const amount = spendingByCategory.get(category) ?? 0; const limit = activeBudget?.category_limits?.[category]; const over = limit !== undefined && amount > limit; return <div key={category} className="py-3"><div className="flex justify-between gap-3 text-sm"><span>{financialCategoryLabels[category]}</span><span className="tabular-nums text-muted">{formatMoney(amount, 'BRL')} / {limit === undefined ? 'sem limite' : formatMoney(limit, 'BRL')}</span></div>{limit !== undefined && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#edf1ed]"><div className={`h-full rounded-full ${over ? 'bg-[#bd5c4f]' : 'bg-[#91b64c]'}`} style={{ width: `${limit > 0 ? Math.min(amount / limit * 100, 100) : 0}%` }} /></div>}</div> })}{financialCategories.every((category) => category === 'transferencias' || category === 'receitas' || (!(spendingByCategory.get(category) ?? 0) && activeBudget?.category_limits?.[category] === undefined)) && <p className="py-3 text-sm text-muted">Categorias aparecem aqui conforme você classifica as compras.</p>}</div><div className="flex justify-between rounded-xl bg-[#f6f8f5] px-3.5 py-3 text-sm"><span className="text-muted">Sem categoria</span><span className="font-medium tabular-nums">{formatMoney(uncategorized, 'BRL')}</span></div></section>
+                <section className="rounded-[1.35rem] border border-[#e2e9e2] bg-white p-5" aria-labelledby="monthly-transactions-heading"><div className="flex items-center justify-between gap-3"><div><h3 id="monthly-transactions-heading" className="font-semibold">Movimentações do mês</h3><p className="mt-1 text-xs text-muted">{monthTransactions.length} lançamentos importados</p></div></div><div className="mt-3 divide-y divide-[#edf0ed]">{[...monthTransactions].sort((a, b) => b.transaction_date.localeCompare(a.transaction_date)).slice(0, 6).map((transaction) => <div key={transaction.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{transaction.description}</p><p className="mt-1 text-xs text-muted">{formatDate(transaction.transaction_date)} · {transaction.manual_category ? financialCategoryLabels[transaction.manual_category as (typeof financialCategories)[number]] ?? transaction.manual_category : 'Sem categoria'}</p></div><p className="shrink-0 text-sm font-semibold tabular-nums">{formatMoney(transaction.amount, transaction.currency_code)}</p></div>)}{monthTransactions.length === 0 && <p className="py-4 text-sm text-muted">Nenhuma movimentação importada neste mês.</p>}</div></section>
+              </div>
+            </section>
             {(santanderAccounts.length > 0 || nubankAccounts.length > 0) && <section className="mt-6" aria-labelledby="finance-highlights-heading"><h2 id="finance-highlights-heading" className="text-lg font-semibold">Resumo principal</h2><div className="mt-3 grid gap-3 lg:grid-cols-2">
               {santanderAccounts.length > 0 && <article className="rounded-[1.4rem] border border-[#e4eae4] bg-white p-5"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Santander</h3><span className="text-xs text-muted">Saldo informado</span></div><div className="mt-4 divide-y divide-[#e8ede8]">{santanderAccounts.map((account) => <div key={account.id} className="flex items-baseline justify-between gap-3 py-3 first:pt-0 last:pb-0"><div className="min-w-0"><p className="truncate text-sm font-medium">{account.name}</p><p className="mt-1 text-xs text-muted">{account.subtype ?? 'Conta bancária'}</p></div><p className="shrink-0 text-lg font-semibold">{account.balance === null ? 'Não informado' : formatMoney(account.balance, account.currency_code)}</p></div>)}</div></article>}
               {nubankAccounts.length > 0 && <article className="rounded-[1.4rem] border border-[#e4eae4] bg-white p-5"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Nubank</h3><span className="text-xs text-muted">Limite e fatura</span></div><div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -169,7 +226,12 @@ export default function FinanceView({ dataAccess, authenticated }: { dataAccess:
               })}</div>}
             </details>
           </>}
+    {budgetEditing && <div className="fixed inset-0 z-50 grid place-items-center bg-[#10251f]/35 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setBudgetEditing(false) }}><form role="dialog" aria-modal="true" aria-labelledby="budget-dialog-title" onSubmit={(event) => void saveBudget(event)} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[1.5rem] bg-white p-5 shadow-2xl sm:p-7"><div className="flex items-start justify-between gap-3"><div><h2 id="budget-dialog-title" className="text-xl font-semibold capitalize">Orçamento de {monthLabel}</h2><p className="mt-1 text-sm text-muted">Os limites ficam vinculados ao mês e são salvos no Supabase.</p></div><button type="button" aria-label="Fechar" onClick={() => setBudgetEditing(false)} className="grid h-9 w-9 place-items-center rounded-full text-xl text-muted hover:bg-[#f3f6f3]">×</button></div><label className="mt-5 block text-sm font-medium">Teto total do mês<input required type="number" min="0" step="0.01" value={budgetDraft.monthly} onChange={(event) => setBudgetDraft((draft) => ({ ...draft, monthly: event.target.value }))} className="mt-2 w-full rounded-xl border border-[#dce5dd] px-3.5 py-3 text-lg font-semibold tabular-nums" /></label><div className="mt-5"><h3 className="text-sm font-semibold">Limites por categoria <span className="font-normal text-muted">(opcionais)</span></h3><div className="mt-2 grid gap-2 sm:grid-cols-2">{financialCategories.filter((category) => category !== 'transferencias' && category !== 'receitas').map((category) => <label key={category} className="text-xs text-muted">{financialCategoryLabels[category]}<input aria-label={`Limite para ${financialCategoryLabels[category]}`} type="number" min="0" step="0.01" placeholder="Sem limite" value={budgetDraft.categories[category] ?? ''} onChange={(event) => setBudgetDraft((draft) => ({ ...draft, categories: { ...draft.categories, [category]: event.target.value } }))} className="mt-1 w-full rounded-lg border border-[#dce5dd] px-3 py-2.5 text-sm text-ink" /></label>)}</div></div><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setBudgetEditing(false)} className="rounded-full border border-[#dce5dd] px-4 py-2.5 text-sm">Cancelar</button><button type="submit" disabled={budgetSaving} className="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50">{budgetSaving ? 'Salvando…' : 'Salvar orçamento'}</button></div></form></div>}
   </main>
+}
+
+function MetricCard({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return <article className="rounded-[1.35rem] border border-[#e2e9e2] bg-white p-5"><p className="text-sm text-muted">{label}</p><p className="mt-2 text-2xl font-semibold tracking-[-.04em]">{value}</p><p className="mt-2 text-xs text-muted">{detail}</p></article>
 }
 
 function readableFinanceError(cause: unknown): string {
@@ -181,9 +243,7 @@ function readableFinanceError(cause: unknown): string {
 }
 
 function syncSummary(institution: string, result: Awaited<ReturnType<FinanceAccess['syncFinancialConnection']>>): string {
-  const base = `${institution}. Registros recebidos: ${result.accountsCount} contas, ${result.transactionsCount} movimentações e ${result.billsCount} faturas.`
-  if (result.classificationError) return `${base} Não foi possível manter a categoria das parcelas nesta sincronização. Tente sincronizar novamente.`
-  return result.inheritedInstallmentsCount ? `${base} Categoria mantida em ${result.inheritedInstallmentsCount} parcela(s) da mesma compra.` : base
+  return `${institution}. Registros recebidos: ${result.accountsCount} contas, ${result.transactionsCount} movimentações e ${result.billsCount} faturas.`
 }
 
 function AccountCard({ account, institution }: { account: FinancialAccount; institution: string }) {
@@ -207,8 +267,8 @@ function CreditLimitRing({ account }: { account: FinancialAccount }) {
 }
 
 function TransactionRow({ transaction, account, institution, categorySaving, necessitySaving, onCategoryChange, onNecessityChange }: { transaction: FinancialTransaction; account: FinancialAccount | undefined; institution: string; categorySaving: boolean; necessitySaving: boolean; onCategoryChange: (category: string) => void; onNecessityChange: (value: string) => void }) {
-  const selectedCategory = transaction.manual_category ?? transaction.ai_category ?? ''
-  return <article className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-4 py-4 sm:px-5"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><h3 className="break-words text-sm font-medium">{transaction.description}</h3><span className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${transaction.status === 'PENDING' ? 'bg-[#f4f0df] text-[#806922]' : 'bg-moss text-[#4e6b57]'}`}>{transaction.status === 'PENDING' ? 'Pendente' : 'Efetivada'}</span></div><p className="mt-1 text-xs text-muted">{formatDate(transaction.transaction_date)} · {institution} · {account?.name ?? 'Conta'}</p><p className="mt-1 text-xs text-muted">{[transaction.provider_type, transaction.operation_type, transaction.merchant_name].filter(Boolean).join(' · ') || 'Tipo não informado'}</p><div className="mt-2 flex flex-wrap items-center gap-2"><label className="text-xs font-medium text-muted" htmlFor={`category-${transaction.id}`}>Categoria</label><select id={`category-${transaction.id}`} value={selectedCategory} disabled={categorySaving} onChange={(event) => onCategoryChange(event.target.value)} className="rounded-lg border border-[#dbe4dc] bg-white px-2 py-1.5 text-xs"><option value="">Sem categoria</option>{transaction.manual_category && !isFinancialCategory(transaction.manual_category) && <option value={transaction.manual_category}>Manual · {transaction.manual_category}</option>}{financialCategories.map((category) => <option key={category} value={category}>{financialCategoryLabels[category]}{transaction.ai_category === category && !transaction.manual_category ? ' · sugestão Gemini' : ''}</option>)}</select><label className="ml-2 text-xs font-medium text-muted" htmlFor={`necessity-${transaction.id}`}>Minha avaliação</label><select id={`necessity-${transaction.id}`} value={transaction.is_necessary == null ? '' : String(transaction.is_necessary)} disabled={necessitySaving} onChange={(event) => onNecessityChange(event.target.value)} className="rounded-lg border border-[#dbe4dc] bg-white px-2 py-1.5 text-xs"><option value="">Não avaliada</option><option value="true">Necessária</option><option value="false">Não necessária</option></select></div>{transaction.installment_number !== null && <p className="mt-1 text-[11px] text-muted">A avaliação e a categoria são compartilhadas entre parcelas desta compra.</p>}</div><p className="shrink-0 text-sm font-semibold">{formatMoney(transaction.amount, transaction.currency_code)}</p></article>
+  const selectedCategory = transaction.manual_category ?? ''
+  return <article className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2 px-4 py-4 sm:px-5"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><h3 className="break-words text-sm font-medium">{transaction.description}</h3><span className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${transaction.status === 'PENDING' ? 'bg-[#f4f0df] text-[#806922]' : 'bg-moss text-[#4e6b57]'}`}>{transaction.status === 'PENDING' ? 'Pendente' : 'Efetivada'}</span></div><p className="mt-1 text-xs text-muted">{formatDate(transaction.transaction_date)} · {institution} · {account?.name ?? 'Conta'}</p><p className="mt-1 text-xs text-muted">{[transaction.provider_type, transaction.operation_type, transaction.merchant_name].filter(Boolean).join(' · ') || 'Tipo não informado'}</p><div className="mt-2 flex flex-wrap items-center gap-2"><label className="text-xs font-medium text-muted" htmlFor={`category-${transaction.id}`}>Categoria</label><select id={`category-${transaction.id}`} value={selectedCategory} disabled={categorySaving} onChange={(event) => onCategoryChange(event.target.value)} className="rounded-lg border border-[#dbe4dc] bg-white px-2 py-1.5 text-xs"><option value="">Sem categoria</option>{transaction.manual_category && !isFinancialCategory(transaction.manual_category) && <option value={transaction.manual_category}>Manual · {transaction.manual_category}</option>}{financialCategories.map((category) => <option key={category} value={category}>{financialCategoryLabels[category]}</option>)}</select><label className="ml-2 text-xs font-medium text-muted" htmlFor={`necessity-${transaction.id}`}>Minha avaliação</label><select id={`necessity-${transaction.id}`} value={transaction.is_necessary == null ? '' : String(transaction.is_necessary)} disabled={necessitySaving} onChange={(event) => onNecessityChange(event.target.value)} className="rounded-lg border border-[#dbe4dc] bg-white px-2 py-1.5 text-xs"><option value="">Não avaliada</option><option value="true">Necessária</option><option value="false">Não necessária</option></select></div>{transaction.installment_number !== null && <p className="mt-1 text-[11px] text-muted">A avaliação vale para esta movimentação; classifique cada parcela quando ela aparecer.</p>}</div><p className="shrink-0 text-sm font-semibold">{formatMoney(transaction.amount, transaction.currency_code)}</p></article>
 }
 
 function connectionStatus(connection: FinancialConnection['status'], execution: FinancialSyncExecution | undefined): { label: string; tone: string } {

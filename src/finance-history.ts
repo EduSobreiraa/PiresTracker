@@ -1,13 +1,13 @@
 import type { FinancialBill, FinancialTransaction } from './types'
 
-export const financialCleanupCutoff = '2026-10-07'
+export const financialCleanupCutoff = '2026-11-01'
 
 export function keepFinancialTransaction(transaction: Pick<FinancialTransaction, 'transaction_date'>): boolean {
   return transaction.transaction_date >= financialCleanupCutoff
 }
 
-export function needsFinancialCategory(transaction: Pick<FinancialTransaction, 'transaction_date' | 'manual_category' | 'ai_category'>): boolean {
-  return keepFinancialTransaction(transaction) && transaction.manual_category === null && transaction.ai_category === null
+export function needsFinancialCategory(transaction: Pick<FinancialTransaction, 'transaction_date' | 'manual_category'>): boolean {
+  return keepFinancialTransaction(transaction) && transaction.manual_category === null
 }
 
 export function currentCardBill(
