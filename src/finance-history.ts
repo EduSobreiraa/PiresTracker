@@ -11,7 +11,7 @@ export function needsFinancialCategory(transaction: Pick<FinancialTransaction, '
 }
 
 export function currentCardBill(
-  bills: Pick<FinancialBill, 'due_date' | 'total_amount' | 'currency_code' | 'minimum_payment_amount'>[],
+  bills: (Pick<FinancialBill, 'due_date' | 'total_amount' | 'currency_code' | 'minimum_payment_amount'> & Partial<Pick<FinancialBill, 'account_id' | 'external_bill_id'>>)[],
   transactions: Pick<FinancialTransaction, 'account_id' | 'amount' | 'currency_code' | 'operation_type' | 'bill_forecast_month' | 'bill_post_date'>[],
   accountIds: Set<string>, currency: string, today: string,
 ) {
