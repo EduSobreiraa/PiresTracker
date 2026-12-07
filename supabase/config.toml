@@ -9,6 +9,12 @@ verify_jwt = true
 [functions.finance-sync]
 verify_jwt = true
 
+[functions.finance-sync-scheduled]
+verify_jwt = false
+
+[functions.finance-webhook]
+verify_jwt = false
+
 [functions.finance-categorize]
 verify_jwt = true
 

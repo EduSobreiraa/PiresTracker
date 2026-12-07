@@ -45,6 +45,12 @@ Para publicar em Cloudflare Pages, use `npm run build`, publique `dist` e config
 
 O incremento 0.1A adiciona as tabelas `financial_link_sessions` e `financial_connections`, além das funções `finance-connect-start` e `finance-connect-confirm`. A função de início emite um Connect Token com `clientUserId` igual ao UUID do usuário autenticado. A função de confirmação valida o token no escopo do Item antes de gravar a conexão. O banco guarda apenas o hash do Connect Token.
 
+### Sincronização Pluggy
+
+A implementação local prevê acionar a sincronização no evento Pluggy `item/updated` e também por uma reconciliação diária às 06:00 no fuso `America/Bahia`. A migration `20261207150000_add_pluggy_webhook_and_daily_sync.sql` configura um único job `finance-sync-daily`; antes de aplicá-la, cadastre no Supabase Vault `pirestracker_project_url`, `pirestracker_publishable_key` e `finance_internal_secret`. Configure `FINANCE_INTERNAL_SECRET`, `PLUGGY_CLIENT_ID` e `PLUGGY_WEBHOOK_SECRET` (segredo de assinatura HMAC do Pluggy) nos segredos das Edge Functions. Implante `finance-sync`, `finance-sync-scheduled` e `finance-webhook`; depois cadastre no dashboard Pluggy um webhook `item/updated` apontando para `/functions/v1/finance-webhook` e habilite a assinatura HMAC da aplicação. O service role continua restrito aos secrets internos do Supabase e não vai no cron.
+
+O cron busca novamente os dados que o Pluggy já disponibilizou. Ele não força atualização bancária da conexão. A categorização de compras continua sendo uma etapa separada da importação.
+
 Configure `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET` nos secrets das Edge Functions. O código usa `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` fornecidos pelo Supabase. Nunca coloque esses valores em variáveis `VITE_`.
 
 Para testar localmente, crie `supabase/functions/.env` com os dois secrets da Pluggy. Esse arquivo é ignorado pelo Git. Inicie o Supabase local e execute:

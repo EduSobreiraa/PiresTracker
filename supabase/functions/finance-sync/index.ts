@@ -24,6 +24,13 @@ function errorCode(error: unknown): string {
   return /^[A-Z][A-Z0-9_]{0,79}$/.test(message) ? message : 'SYNC_FAILED'
 }
 
+function sameSecret(left: string, right: string): boolean {
+  if (left.length !== right.length) return false
+  let difference = 0
+  for (let index = 0; index < left.length; index += 1) difference |= left.charCodeAt(index) ^ right.charCodeAt(index)
+  return difference === 0
+}
+
 async function saveBatches<T>(rows: T[], save: (batch: T[]) => Promise<void>): Promise<void> {
   for (let start = 0; start < rows.length; start += batchSize) {
     await save(rows.slice(start, start + batchSize))
@@ -36,20 +43,28 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return jsonResponse({ error: 'METHOD_NOT_ALLOWED' }, 405)
 
   try {
-    const user = await authenticatedUser(request)
     let requestBody: unknown
     try {
       requestBody = await request.json()
     } catch {
       throw new Error('INVALID_REQUEST')
     }
-    const connectionId = connectionIdFrom(requestBody)
+    const internalSecret = Deno.env.get('FINANCE_INTERNAL_SECRET')
+    const bearer = request.headers.get('Authorization')?.replace(/^Bearer\s+/i, '') ?? ''
+    const internal = !!internalSecret && !!bearer && sameSecret(bearer, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '')
+      && sameSecret(request.headers.get('X-Finance-Internal') ?? '', internalSecret)
+    const userId = internal && isRecord(requestBody) && typeof requestBody.userId === 'string'
+      ? requestBody.userId
+      : (await authenticatedUser(request)).id
+    const connectionId = connectionIdFrom(isRecord(requestBody) && 'userId' in requestBody
+      ? { connectionId: requestBody.connectionId }
+      : requestBody)
     const admin = adminClient()
     const { data: connection, error: connectionError } = await admin
       .from('financial_connections')
       .select('id, user_id, external_item_id, status, last_synced_at, classification_checkpoint_at')
       .eq('id', connectionId)
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .maybeSingle()
     if (connectionError) throw new Error('FINANCIAL_DATABASE_READ_FAILED')
     if (!connection) throw new Error('CONNECTION_NOT_FOUND')
@@ -57,7 +72,7 @@ Deno.serve(async (request) => {
 
     const { data: execution, error: executionError } = await admin
       .from('financial_sync_executions')
-      .insert({ user_id: user.id, connection_id: connection.id, status: 'RUNNING' })
+      .insert({ user_id: userId, connection_id: connection.id, status: 'RUNNING' })
       .select('id')
       .single()
     if (executionError || !execution) throw new Error('FINANCIAL_SYNC_START_FAILED')
@@ -76,7 +91,7 @@ Deno.serve(async (request) => {
       const accountsByExternalId = new Map<string, ReturnType<typeof normalizeAccount>>()
       for (const rawAccount of rawAccounts) {
         const account = normalizeAccount(rawAccount, {
-          userId: user.id,
+          userId,
           connectionId: connection.id,
           itemId: connection.external_item_id,
           syncedAt,
@@ -99,13 +114,13 @@ Deno.serve(async (request) => {
       for (const [externalAccountId, localAccount] of localAccounts) {
         if (localAccount.account_type === 'CREDIT') {
           for (const rawBill of await pluggy.listBills(externalAccountId)) {
-            const bill = normalizeBill(rawBill, { userId: user.id, accountId: localAccount.id, syncedAt })
+            const bill = normalizeBill(rawBill, { userId, accountId: localAccount.id, syncedAt })
             billsByKey.set(`${localAccount.id}:${bill.external_bill_id}`, bill)
           }
         }
         for (const rawTransaction of await pluggy.listTransactions(externalAccountId)) {
           const transaction = normalizeTransaction(rawTransaction, {
-            userId: user.id,
+            userId,
             accountId: localAccount.id,
             externalAccountId,
             syncedAt,
@@ -134,7 +149,7 @@ Deno.serve(async (request) => {
       let advanceClassificationCheckpoint = true
       if (connection.classification_checkpoint_at) {
         try {
-          const result = await inheritNewInstallmentCategories(user.id, connection.classification_checkpoint_at)
+          const result = await inheritNewInstallmentCategories(userId, connection.classification_checkpoint_at)
           classification = { inherited: result.inherited }
         } catch (cause) {
           classification.error = errorCode(cause)
@@ -148,13 +163,13 @@ Deno.serve(async (request) => {
       const { error: connectionUpdateError } = await admin.from('financial_connections')
         .update(connectionUpdate)
         .eq('id', connection.id)
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
       if (connectionUpdateError) throw new Error('FINANCIAL_CONNECTION_UPDATE_FAILED')
 
       const { error: executionUpdateError } = await admin.from('financial_sync_executions')
         .update({ status: 'SUCCEEDED', accounts_count: accountsCount, transactions_count: transactionsCount, bills_count: billsCount, finished_at: finishedAt })
         .eq('id', execution.id)
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
       if (executionUpdateError) throw new Error('FINANCIAL_SYNC_FINISH_FAILED')
 
       return jsonResponse({ syncId: execution.id, status: 'SUCCEEDED', accountsCount, transactionsCount, billsCount, classification })
@@ -164,7 +179,7 @@ Deno.serve(async (request) => {
       await admin.from('financial_sync_executions')
         .update({ status: 'FAILED', accounts_count: accountsCount, transactions_count: transactionsCount, bills_count: billsCount, error_code: code, finished_at: finishedAt })
         .eq('id', execution.id)
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
       const status = code.startsWith('PLUGGY_') ? 502 : 500
       return jsonResponse({ error: 'FINANCE_SYNC_FAILED', syncId: execution.id }, status)
     }
