@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { createDataAccess } from './data'
-import { currentCardBill, keepFinancialTransaction, needsFinancialCategory } from './finance-history'
+import { currentCardBill, isMonthlyExpense, isNotFutureCreditTransaction, keepFinancialTransaction, needsFinancialCategory } from './finance-history'
 import type { Database } from './types'
 
 const ownerId = '00000000-0000-4000-8000-000000000501'
@@ -47,6 +47,26 @@ describe('financial presentation', () => {
       .toEqual({ kind: 'unavailable' })
     expect(currentCardBill([], [{ ...charge, bill_forecast_month: '2026-12' }], new Set(['nubank']), 'BRL', '2026-10-18'))
       .toEqual({ kind: 'forecast', month: '2026-12', amount: 200 })
+  })
+})
+
+describe('monthly spending', () => {
+  it('counts bank outflows, including invoice payments, but not credit-card entries', () => {
+    const posted = { status: 'POSTED' as const, transaction_date: '2026-12-06' }
+    expect(isMonthlyExpense({ ...posted, amount: -132, manual_category: null, operation_type: 'PAGAMENTO' }, 'BANK', '2026-12-07')).toBe(true)
+    expect(isMonthlyExpense({ ...posted, amount: -500, manual_category: null, operation_type: 'PAGAMENTO_FATURA' }, 'CREDIT', '2026-12-07')).toBe(false)
+    expect(isMonthlyExpense({ ...posted, amount: 250, manual_category: null, operation_type: 'COMPRA' }, 'CREDIT', '2026-12-07')).toBe(false)
+    expect(isMonthlyExpense({ ...posted, amount: -90, manual_category: 'transferencias', operation_type: 'PAGAMENTO' }, 'BANK', '2026-12-07')).toBe(false)
+    expect(isMonthlyExpense({ ...posted, transaction_date: '2026-12-08', amount: -90, manual_category: null, operation_type: 'PAGAMENTO' }, 'BANK', '2026-12-07')).toBe(false)
+    expect(isMonthlyExpense({ ...posted, status: 'PENDING', amount: -90, manual_category: null, operation_type: 'PAGAMENTO' }, 'BANK', '2026-12-07')).toBe(false)
+    expect(isMonthlyExpense({ ...posted, amount: -90, manual_category: 'transferencias', operation_type: 'PAGAMENTO_FATURA' }, 'BANK', '2026-12-07')).toBe(true)
+  })
+
+  it('keeps future card charges in the invoice area instead of monthly movements', () => {
+    expect(isNotFutureCreditTransaction({ transaction_date: '2026-12-24', status: 'PENDING' }, 'CREDIT', '2026-12-07')).toBe(false)
+    expect(isNotFutureCreditTransaction({ transaction_date: '2026-12-07', status: 'POSTED' }, 'CREDIT', '2026-12-07')).toBe(true)
+    expect(isNotFutureCreditTransaction({ transaction_date: '2026-12-24', status: 'POSTED' }, 'CREDIT', '2026-12-07')).toBe(false)
+    expect(isNotFutureCreditTransaction({ transaction_date: '2026-12-24', status: 'PENDING' }, 'BANK', '2026-12-07')).toBe(true)
   })
 })
 

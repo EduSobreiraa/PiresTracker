@@ -1,4 +1,4 @@
-import type { FinancialBill, FinancialTransaction } from './types'
+import type { FinancialAccount, FinancialBill, FinancialTransaction } from './types'
 
 export const financialCleanupCutoff = '2026-11-01'
 
@@ -8,6 +8,16 @@ export function keepFinancialTransaction(transaction: Pick<FinancialTransaction,
 
 export function needsFinancialCategory(transaction: Pick<FinancialTransaction, 'transaction_date' | 'manual_category'>): boolean {
   return keepFinancialTransaction(transaction) && transaction.manual_category === null
+}
+
+export function isMonthlyExpense(transaction: Pick<FinancialTransaction, 'amount' | 'manual_category' | 'operation_type' | 'status' | 'transaction_date'>, accountType: FinancialAccount['account_type'], today: string): boolean {
+  const isInvoicePayment = transaction.operation_type === 'PAGAMENTO_FATURA'
+  return accountType === 'BANK' && transaction.amount < 0 && transaction.status === 'POSTED' && transaction.transaction_date <= today
+    && (isInvoicePayment || (transaction.manual_category !== 'transferencias' && transaction.manual_category !== 'receitas'))
+}
+
+export function isNotFutureCreditTransaction(transaction: Pick<FinancialTransaction, 'transaction_date' | 'status'>, accountType: FinancialAccount['account_type'], today: string): boolean {
+  return accountType !== 'CREDIT' || (transaction.status === 'POSTED' && transaction.transaction_date <= today)
 }
 
 export function currentCardBill(
