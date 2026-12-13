@@ -10,6 +10,9 @@ type Props = {
   items: RoutineItem[]
   completions: Completion[]
   loading: boolean
+  loadFailed: boolean
+  onRetry: () => void
+  pendingCompletions: Set<string>
   error: string
   authError: string
   clockNow: Date
@@ -27,7 +30,7 @@ type Props = {
   onDeleteEvent: (id: string) => Promise<void>
 }
 
-export default function RoutineView({ selectedDate, onSelectDate, items, completions, loading, error, authError, clockNow, dialogItem, events, eventsLoading, eventsError, onToggle, onAddActivity, onEditActivity, onCloseDialog, onSaveItem, onArchiveItem, onSaveEvent, onDeleteEvent }: Props) {
+export default function RoutineView({ selectedDate, onSelectDate, items, completions, loading, loadFailed, onRetry, pendingCompletions, error, authError, clockNow, dialogItem, events, eventsLoading, eventsError, onToggle, onAddActivity, onEditActivity, onCloseDialog, onSaveItem, onArchiveItem, onSaveEvent, onDeleteEvent }: Props) {
   const startOfWeek = weekStart(selectedDate)
   const dates = Array.from({ length: 7 }, (_, index) => addDays(startOfWeek, index))
   const visibleItems = dayItems(items, selectedDate)
@@ -58,17 +61,18 @@ export default function RoutineView({ selectedDate, onSelectDate, items, complet
       </button>)}</div>
     </section>
 
-    {(error || authError) && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error || authError}</div>}
+    {(error || authError) && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><span>{error || authError}</span>{loadFailed && <button type="button" onClick={onRetry} className="action">Tentar novamente</button>}</div>}
     <div className="routine-columns">
       <section className="panel day-agenda" aria-labelledby="agenda-heading">
         <div className="flex items-center justify-between gap-3"><h2 id="agenda-heading">Compromissos do dia</h2><span className="text-xs text-muted">{visibleItems.length} {visibleItems.length === 1 ? 'atividade' : 'atividades'}</span></div>
-        {loading ? <p role="status" className="empty-state">Carregando sua rotina…</p> : visibleItems.length === 0 ? <div className="empty-state"><p className="font-medium">Este dia está livre por enquanto.</p><p className="mt-1">Adicione uma atividade recorrente para começar a montar sua semana. Ela aparecerá aqui toda semana neste dia.</p><button onClick={onAddActivity} className="action mt-4">Adicionar atividade</button></div> : <ol className="agenda-list">{visibleItems.map((item) => {
+        {loading ? <p role="status" className="empty-state">Carregando sua rotina…</p> : loadFailed && visibleItems.length === 0 ? <p className="empty-state">Não foi possível carregar os compromissos deste dia.</p> : visibleItems.length === 0 ? <div className="empty-state"><p className="font-medium">Este dia está livre por enquanto.</p><p className="mt-1">Adicione uma atividade recorrente para começar a montar sua semana. Ela aparecerá aqui toda semana neste dia.</p><button onClick={onAddActivity} className="action mt-4">Adicionar atividade</button></div> : <ol className="agenda-list">{visibleItems.map((item) => {
           const done = completions.some((entry) => entry.routine_item_id === item.id && entry.local_date === selectedDate && entry.completed_at !== null)
+          const pending = pendingCompletions.has(`${item.id}:${selectedDate}`)
           const highlight = highlighted?.item.id === item.id ? highlighted.status : null
           return <li key={item.id}>
             <time dateTime={`${selectedDate}T${item.starts_at.slice(0, 5)}:00-03:00`}>{item.starts_at.slice(0, 5)}</time>
-            <article aria-current={highlight ? 'time' : undefined} className={`agenda-item ${item.category} ${done ? 'is-complete' : ''}`} onClick={item.is_trackable ? () => onToggle(item) : undefined}>
-              {item.is_trackable && <button type="button" role="checkbox" aria-checked={done} aria-label={`${done ? 'Desmarcar' : 'Marcar'} ${item.title} como concluído`} onClick={(event) => { event.stopPropagation(); onToggle(item) }} className="activity-check">{done && <Check size={14} aria-hidden />}</button>}
+            <article aria-current={highlight ? 'time' : undefined} className={`agenda-item ${item.category} ${done ? 'is-complete' : ''}`} onClick={item.is_trackable && !pending ? () => onToggle(item) : undefined}>
+              {item.is_trackable && <button type="button" role="checkbox" aria-checked={done} aria-label={`${done ? 'Desmarcar' : 'Marcar'} ${item.title} como concluído`} disabled={pending} onClick={(event) => { event.stopPropagation(); onToggle(item) }} className="activity-check">{done && <Check size={14} aria-hidden />}</button>}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3>{item.title}</h3><span className="category-label">{categoryLabel(item.category)}</span>{highlight && <span className="activity-status">{highlight === 'current' ? 'Agora' : 'A seguir'}</span>}</div>
                 <p>{item.starts_at.slice(0, 5)} – {item.ends_at.slice(0, 5)}{item.is_trackable && <span> · {done ? 'Concluído' : 'Pendente'}</span>}</p>

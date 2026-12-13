@@ -94,26 +94,17 @@ export function createDataAccess(client: SupabaseClient<Database> | null, userId
     async loadItems(): Promise<RoutineItem[]> {
       if (!client) {
         const local = readLocal()
-        local.items = local.items.filter((item) => !/deslocamento|buscar namorada|deixar namorada|buscar colega/i.test(item.title))
         if (!local.items.length) {
           local.items = makeInitialItems(null)
+          writeLocal(local)
         }
-        writeLocal(local)
         return local.items.filter((item) => item.active)
       }
       const ownerId = requireUserId(userId)
       const { data, error } = await client.from('routine_items').select('*').eq('user_id', ownerId).order('starts_at')
       if (error) failure(error)
-      const eligible = data.filter((item) => !/deslocamento|buscar namorada|deixar namorada|buscar colega/i.test(item.title))
-      if (eligible.length) {
-        const removed = data.filter((item) => !eligible.includes(item))
-        if (removed.length) {
-          const { error: archiveError } = await client.from('routine_items').update({ active: false }).in('id', removed.map(({ id }) => id)).eq('user_id', ownerId)
-          if (archiveError) failure(archiveError)
-        }
-        return eligible.filter((item) => item.active).map(parseRoutineItem)
-      }
-      const seeds = initialRoutine.filter((item) => !/deslocamento|buscar namorada|deixar namorada|buscar colega/i.test(item.title)).map((item) => ({ ...item, user_id: ownerId, is_trackable: categoryIsTrackable(item.category), active: true }))
+      if (data.length) return data.filter((item) => item.active).map(parseRoutineItem)
+      const seeds = initialRoutine.map((item) => ({ ...item, user_id: ownerId, is_trackable: categoryIsTrackable(item.category), active: true }))
       const { data: seeded, error: seedError } = await client.from('routine_items').upsert(seeds, { onConflict: 'user_id,weekday,starts_at,title,category' }).select()
       if (seedError) failure(seedError)
       return seeded.map(parseRoutineItem)

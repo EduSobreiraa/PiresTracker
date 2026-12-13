@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import AuthScreen from './AuthScreen'
 import AppShell from './AppShell'
@@ -21,6 +21,10 @@ export default function App() {
   const [completions, setCompletions] = useState<Completion[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
+  const pendingCompletionKeys = useRef(new Set<string>())
+  const [pendingCompletions, setPendingCompletions] = useState<Set<string>>(new Set())
   const [dialogItem, setDialogItem] = useState<RoutineItem | null | undefined>(undefined)
   const [clockNow, setClockNow] = useState(() => new Date())
   const [section, setSection] = useState<'routine' | 'projects' | 'finance'>('routine')
@@ -59,13 +63,15 @@ export default function App() {
     async function refresh() {
       setLoading(true)
       setError('')
+      setLoadFailed(false)
       try {
         const [loadedItems, loadedCompletions] = await Promise.all([dataAccess.loadItems(), dataAccess.loadCompletions(startOfWeek)])
         if (!active) return
         setItems(loadedItems)
         setCompletions(loadedCompletions)
+        setLoadFailed(false)
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : 'Não foi possível carregar sua rotina.')
+        if (active) { setError(cause instanceof Error ? cause.message : 'Não foi possível carregar sua rotina.'); setLoadFailed(true) }
       } finally {
         if (active) setLoading(false)
       }
@@ -75,7 +81,7 @@ export default function App() {
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onFocus)
     return () => { active = false; window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus) }
-  }, [dataAccess, startOfWeek])
+  }, [dataAccess, startOfWeek, retryCount])
 
   useEffect(() => {
     let active = true
@@ -133,13 +139,21 @@ export default function App() {
   }
 
   async function toggle(item: RoutineItem) {
-    const completed = completions.some((entry) => entry.routine_item_id === item.id && entry.local_date === selectedDate && entry.completed_at !== null)
+    const date = selectedDate
+    const key = `${item.id}:${date}`
+    if (pendingCompletionKeys.current.has(key)) return
+    pendingCompletionKeys.current.add(key)
+    setPendingCompletions(new Set(pendingCompletionKeys.current))
+    const completed = completions.some((entry) => entry.routine_item_id === item.id && entry.local_date === date && entry.completed_at !== null)
     setError('')
     try {
-      const saved = await dataAccess.saveCompletion(item, selectedDate, !completed)
+      const saved = await dataAccess.saveCompletion(item, date, !completed)
       setCompletions((current) => [...current.filter((entry) => entry.routine_item_id !== saved.routine_item_id || entry.local_date !== saved.local_date), saved])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível salvar esta conclusão.')
+    } finally {
+      pendingCompletionKeys.current.delete(key)
+      setPendingCompletions(new Set(pendingCompletionKeys.current))
     }
   }
 
@@ -192,7 +206,7 @@ export default function App() {
 
   return (
     <AppShell section={section} authenticated={Boolean(supabase && session)} onNavigate={setSection} onSignOut={() => void signOut()}>
-        <Suspense fallback={<main role="status">Carregando…</main>}>{section === 'projects' ? <main><Projects tree={projectTree} loading={projectLoading} error={projectError} {...projectActions} /></main> : <RoutineView selectedDate={selectedDate} onSelectDate={setSelectedDate} items={items} completions={completions} loading={loading} error={error} authError={authError} clockNow={clockNow} dialogItem={dialogItem} events={events} eventsLoading={eventsLoading} eventsError={eventsError} onToggle={(item) => void toggle(item)} onAddActivity={() => setDialogItem(null)} onEditActivity={setDialogItem} onCloseDialog={() => setDialogItem(undefined)} onSaveItem={saveItem} onArchiveItem={archiveItem} onSaveEvent={saveEvent} onDeleteEvent={deleteEvent} />}</Suspense>
+        <Suspense fallback={<main role="status">Carregando…</main>}>{section === 'projects' ? <main><Projects tree={projectTree} loading={projectLoading} error={projectError} {...projectActions} /></main> : <RoutineView selectedDate={selectedDate} onSelectDate={setSelectedDate} items={items} completions={completions} loading={loading} loadFailed={loadFailed} onRetry={() => setRetryCount((count) => count + 1)} pendingCompletions={pendingCompletions} error={error} authError={authError} clockNow={clockNow} dialogItem={dialogItem} events={events} eventsLoading={eventsLoading} eventsError={eventsError} onToggle={(item) => void toggle(item)} onAddActivity={() => setDialogItem(null)} onEditActivity={setDialogItem} onCloseDialog={() => setDialogItem(undefined)} onSaveItem={saveItem} onArchiveItem={archiveItem} onSaveEvent={saveEvent} onDeleteEvent={deleteEvent} />}</Suspense>
     </AppShell>
   )
 }

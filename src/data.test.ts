@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDataAccess } from './data'
 import { dayItems, weeklyProgress } from './domain'
+import type { RoutineItem } from './types'
 import { projectProgress, projectTaskWeeks } from './projectPlan'
 
 const values = new Map<string, string>()
@@ -17,6 +18,15 @@ beforeEach(() => {
 })
 
 describe('local demonstration storage', () => {
+  it('keeps existing activities intact when loading, including commute titles', async () => {
+    const commute: RoutineItem = { id: 'commute', user_id: null, weekday: 1, starts_at: '18:00', ends_at: '19:00', title: 'Deslocamento para casa', category: 'commitment', is_trackable: false, active: true }
+    values.set('minha-rotina-v1', JSON.stringify({ items: [commute], completions: [] }))
+    const before = values.get('minha-rotina-v1')
+
+    expect(dayItems(await createDataAccess(null, null).loadItems(), '2026-10-12')).toEqual([commute])
+    expect(values.get('minha-rotina-v1')).toBe(before)
+  })
+
   it('loads the confirmed weekly schedule once and shows the planned checklist totals', async () => {
     const firstOpen = createDataAccess(null, null)
     const items = await firstOpen.loadItems()
@@ -155,5 +165,16 @@ describe('local demonstration storage', () => {
       ['2026-11-02', ['early', 'late']],
       [null, ['none']],
     ])
+  })
+})
+
+describe('Supabase routine reads', () => {
+  it('does not archive or replace existing activities while loading', async () => {
+    const commute: RoutineItem = { id: 'commute', user_id: 'owner', weekday: 1, starts_at: '18:00', ends_at: '19:00', title: 'Deslocamento para casa', category: 'commitment', is_trackable: false, active: true }
+    const from = vi.fn(() => ({ select: () => ({ eq: () => ({ order: async () => ({ data: [commute], error: null }) }) }) }))
+    const client = { from } as unknown as NonNullable<Parameters<typeof createDataAccess>[0]>
+
+    expect(await createDataAccess(client, 'owner').loadItems()).toEqual([commute])
+    expect(from).toHaveBeenCalledTimes(1)
   })
 })
