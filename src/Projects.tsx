@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, ChevronLeft, FolderClosed, Plus } from 'lucide-react'
 import { addDays, formatDate } from './domain'
+import TaskMaterials from './TaskMaterials'
 import { awsProjectSeed, projectProgress, projectTaskWeeks } from './projectPlan'
 import type { Project, ProjectDraft, ProjectStage, ProjectStageDraft, ProjectTask, ProjectTaskDraft, ProjectTree } from './types'
 
@@ -106,7 +107,7 @@ function ProjectDetail({ project, stages, tasks, error, onDeleteProject, onDelet
             <h3 className="py-2 text-xs font-semibold text-ink">{plannedWeek ? weekLabel(plannedWeek) : 'Sem semana planejada'}</h3>
             <ul className="divide-y divide-[#e1e5e8]">{weekTasks.map((task) => <li key={task.id} className="task-row">
               <input type="checkbox" checked={Boolean(task.completed_at)} disabled={Boolean(task.waived_at)} onChange={() => void onSetTaskState(task.id, task.completed_at ? 'pending' : 'completed').catch(() => undefined)} aria-label={`${task.completed_at ? 'Reabrir' : 'Concluir'} ${task.title}`} className="mt-0.5 h-5 w-5 shrink-0 accent-[#344f42]" />
-              <div className="min-w-0 flex-1"><p className={`text-sm font-medium ${task.completed_at ? 'text-muted line-through' : ''}`}>{task.title}{task.optional && <span className="ml-2 rounded-full bg-white px-2 py-1 text-[10px] text-muted">Opcional</span>}{task.waived_at && <span className="ml-2 rounded-full bg-white px-2 py-1 text-[10px] text-muted">Dispensada</span>}</p>{task.description && <p className="mt-1 text-xs leading-5 text-muted">{task.description}</p>}{task.completed_at && <p className="mt-1 text-[11px] text-muted">Concluída em {formatDate(task.completed_at.slice(0, 10), { day: 'numeric', month: 'short' })}</p>}</div>
+              <div className="min-w-0 flex-1"><p className={`text-sm font-medium ${task.completed_at ? 'text-muted line-through' : ''}`}>{task.title}{task.optional && <span className="ml-2 rounded-full bg-white px-2 py-1 text-[10px] text-muted">Opcional</span>}{task.waived_at && <span className="ml-2 rounded-full bg-white px-2 py-1 text-[10px] text-muted">Dispensada</span>}</p>{task.description && <><p className="mt-1 break-words text-xs leading-5 text-muted">{task.description}</p><TaskMaterials description={task.description} /></>}{task.completed_at && <p className="mt-1 text-[11px] text-muted">Concluída em {formatDate(task.completed_at.slice(0, 10), { day: 'numeric', month: 'short' })}</p>}</div>
               <div className="task-actions flex shrink-0 flex-wrap justify-end"><IconButton label={`Editar tarefa ${task.title}`} onClick={() => onEditTask(task)}><PencilIcon /></IconButton>{task.waivable && !task.completed_at && <button onClick={() => void onSetTaskState(task.id, task.waived_at ? 'pending' : 'waived').catch(() => undefined)} className="rounded-lg px-2 py-2 text-xs text-muted hover:bg-white">{task.waived_at ? 'Reativar' : 'Dispensar'}</button>}<button onClick={() => { if (window.confirm(`Excluir a tarefa “${task.title}”?`)) void onDeleteTask(task.id).catch(() => undefined) }} aria-label={`Excluir tarefa ${task.title}`} className="rounded-lg px-2 py-2 text-xs text-muted hover:bg-red-50 hover:text-red-700">Excluir</button></div>
             </li>)}</ul>
           </section>)}</div>
