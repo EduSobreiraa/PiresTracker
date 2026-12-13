@@ -152,11 +152,9 @@ O incremento 0.1B adiciona a Edge Function `finance-sync`. Ela recebe somente `c
 
 ## Classificação de movimentações
 
-A migração `20261014100000_add_financial_ai_categories.sql` adiciona uma categoria sugerida pela IA sem sobrescrever `manual_category`. A migração `20261014110000_add_financial_classification_checkpoint.sql` cria um marco separado para a classificação automática e o inicializa com a última sincronização existente. O Gemini recebe apenas movimentações sem categoria criadas depois desse marco. A primeira sincronização de uma conexão não envia dados ao modelo, pois pode importar histórico. A função processa até 50 registros por sincronização e repete os pendentes até concluir a classificação.
+O app, os limites de orçamento e os botões do Telegram usam as 15 categorias de compra de `src/types.ts`. Alimentação fora cobre restaurantes, lanches e delivery. Use Combustível para abastecimentos, Veículo para manutenção, seguro e estacionamento, e Transporte para ônibus e corridas.
 
-Configure `GEMINI_API_KEY` como secret das Edge Functions no Supabase. Para execução local, adicione o valor a `supabase/functions/.env`. A chave nunca pertence às variáveis `VITE_`. A função usa o modelo `gemini-3.5-flash-lite` e envia descrição, estabelecimento, valor e tipo da operação; não envia data, conta ou identificador bancário. O prompt em português está em `financialClassificationPrompt`, em `supabase/functions/_shared/gemini-categorization.ts`. Ele pede uma categoria permitida por movimentação, trata descrições como dados não confiáveis e usa `outros` quando faltam informações. O nível gratuito pode usar o conteúdo enviado para melhorar os produtos do Google, conforme a [página de preços da Gemini API](https://ai.google.dev/gemini-api/docs/pricing).
-
-A tela mostra a sugestão e permite escolher uma categoria manual. A categoria manual tem prioridade e permanece intacta quando a Pluggy sincroniza a movimentação novamente.
+Receitas e Transferências ficam disponíveis apenas na classificação pelo app. Selecionar **Sem categoria** limpa `manual_category` e devolve a movimentação à lista de pendências. A avaliação de necessidade é independente. A sincronização preserva as escolhas manuais e a fila do Telegram só recebe lançamentos novos.
 
 ## Instalar no iPhone
 

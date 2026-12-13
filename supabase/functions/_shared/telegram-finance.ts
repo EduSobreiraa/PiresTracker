@@ -1,5 +1,5 @@
 import { adminClient } from './auth.ts'
-import { financialCategories, financialCategoryLabels } from '../../../src/types.ts'
+import { financialCategoryLabels, purchaseCategories } from '../../../src/types.ts'
 
 type TelegramPurchase = {
   id: string
@@ -53,9 +53,8 @@ function purchaseMessage(purchase: TelegramPurchase): string {
   return `<b>Compra nova para classificar</b>\n${escapeHtml(purchase.merchant_name ?? purchase.description)}\n${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: purchase.currency_code }).format(Math.abs(purchase.amount))} · ${date}`
 }
 
-function purchaseKeyboard(transactionId: string) {
-  const categories = financialCategories.filter((category) => category !== 'receitas' && category !== 'transferencias')
-  const buttons = categories.map((category) => ({ text: financialCategoryLabels[category], callback_data: `category:${transactionId}:${category}` }))
+export function purchaseKeyboard(transactionId: string) {
+  const buttons = purchaseCategories.map((category) => ({ text: financialCategoryLabels[category], callback_data: `category:${transactionId}:${category}` }))
   return { inline_keyboard: Array.from({ length: Math.ceil(buttons.length / 2) }, (_, index) => buttons.slice(index * 2, index * 2 + 2)) }
 }
 

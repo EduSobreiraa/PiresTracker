@@ -4,7 +4,10 @@ import { Bar, BarChart, CartesianGrid, LabelList, Pie, PieChart, Rectangle, Resp
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const money = (value: number) => brl.format(value)
 
-const colors = ['#65c4a5', '#afe2d2', '#f6d3b6', '#86adcc', '#aba6dc', '#d78791', '#faca72', '#35867c', '#95b370', '#8f687e']
+const colors = [
+  '#65c4a5', '#afe2d2', '#f6d3b6', '#86adcc', '#aba6dc', '#d78791', '#faca72', '#35867c', '#95b370',
+  '#8f687e', '#5a80af', '#d69d6a', '#acd2ec', '#cf9ed8', '#809b91', '#a38150', '#7875a8',
+]
 
 export default function FinanceCharts({ weeks, categories, spent, month }: {
   weeks: { label: string; amount: number }[]

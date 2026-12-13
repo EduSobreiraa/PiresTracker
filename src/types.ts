@@ -37,15 +37,34 @@ export type ProjectTaskDraft = Pick<ProjectTask, 'title' | 'description' | 'plan
 export type ProjectTree = { projects: Project[]; stages: ProjectStage[]; tasks: ProjectTask[] }
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
-export const financialCategories = ['alimentacao', 'moradia', 'transporte', 'saude', 'educacao', 'lazer', 'compras', 'contas_assinaturas', 'tarifas_impostos', 'transferencias', 'receitas', 'outros'] as const
+export const purchaseCategories = [
+  'alimentacao', 'combustivel', 'veiculo', 'transporte', 'saude', 'academia', 'educacao', 'lazer',
+  'vestuario', 'tecnologia', 'assinaturas', 'presentes', 'cuidados_pessoais', 'tarifas_impostos', 'outros',
+] as const
+export const financialCategories = [...purchaseCategories, 'transferencias', 'receitas'] as const
 export type FinancialCategory = (typeof financialCategories)[number]
 const financialCategorySet = new Set<string>(financialCategories)
 export function isFinancialCategory(value: unknown): value is FinancialCategory {
   return typeof value === 'string' && financialCategorySet.has(value)
 }
 export const financialCategoryLabels: Record<FinancialCategory, string> = {
-  alimentacao: 'Alimentação', moradia: 'Moradia', transporte: 'Transporte', saude: 'Saúde', educacao: 'Educação', lazer: 'Lazer',
-  compras: 'Compras', contas_assinaturas: 'Contas e assinaturas', tarifas_impostos: 'Tarifas e impostos', transferencias: 'Transferências', receitas: 'Receitas', outros: 'Outros',
+  alimentacao: 'Alimentação fora',
+  combustivel: 'Combustível',
+  veiculo: 'Veículo',
+  transporte: 'Transporte',
+  saude: 'Saúde',
+  academia: 'Academia',
+  educacao: 'Educação',
+  lazer: 'Lazer',
+  vestuario: 'Vestuário',
+  tecnologia: 'Tecnologia',
+  assinaturas: 'Assinaturas',
+  presentes: 'Presentes',
+  cuidados_pessoais: 'Cuidados pessoais',
+  tarifas_impostos: 'Tarifas e impostos',
+  outros: 'Outros',
+  transferencias: 'Transferências',
+  receitas: 'Receitas',
 }
 export type FinancialConnection = { id: string; user_id: string; provider: 'pluggy'; external_item_id: string; institution_name: string; status: 'ACTIVE' | 'PENDING' | 'ERROR' | 'DISCONNECTED'; last_synced_at: string | null; classification_checkpoint_at: string | null; next_auto_sync_at: string | null; consent_expires_at: string | null; telegram_notifications_enabled?: boolean; created_at: string; updated_at: string }
 export type FinancialAccount = { id: string; user_id: string; connection_id: string; external_account_id: string; account_type: 'BANK' | 'CREDIT'; subtype: string | null; name: string; currency_code: string; balance: number | null; credit_limit: number | null; available_credit_limit: number | null; minimum_payment: number | null; balance_close_date: string | null; balance_due_date: string | null; details: Json; last_synced_at: string; created_at: string; updated_at: string }

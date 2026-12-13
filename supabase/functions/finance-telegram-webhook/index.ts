@@ -1,6 +1,6 @@
 import { adminClient } from '../_shared/auth.ts'
 import { getTelegramFinanceConfig, telegramApi, TelegramConfigError } from '../_shared/telegram-finance.ts'
-import { financialCategoryLabels, isFinancialCategory } from '../../../src/types.ts'
+import { financialCategoryLabels, isFinancialCategory, purchaseCategories } from '../../../src/types.ts'
 import { jsonResponse } from '../_shared/http.ts'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -14,11 +14,12 @@ function sameSecret(left: string, right: string): boolean {
   return difference === 0
 }
 
-function categoryAction(value: unknown): { transactionId: string; category: keyof typeof financialCategoryLabels } | null {
+function categoryAction(value: unknown) {
   if (typeof value !== 'string') return null
   const match = /^category:([0-9a-f-]{36}):([a-z_]+)$/.exec(value)
-  if (!match || !isFinancialCategory(match[2]) || match[2] === 'receitas' || match[2] === 'transferencias') return null
-  return { transactionId: match[1], category: match[2] }
+  if (!match) return null
+  const category = purchaseCategories.find(key => key === match[2])
+  return category ? { transactionId: match[1], category } : null
 }
 
 // O registro usa os secrets já cadastrados no servidor. Nenhum destino vem do pedido.

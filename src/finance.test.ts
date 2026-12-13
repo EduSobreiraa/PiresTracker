@@ -65,7 +65,7 @@ describe('monthly spending', () => {
     ], accounts)
     expect(summary.spent).toBe(200)
     expect(summary.weeks.map(week => week.amount)).toEqual([80, 0, 0, 0, 120])
-    expect(summary.categories).toEqual([{ name: 'Sem categoria', amount: 120 }, { name: 'Alimentação', amount: 80 }])
+    expect(summary.categories).toEqual([{ name: 'Sem categoria', amount: 120 }, { name: 'Alimentação fora', amount: 80 }])
   })
 
   it('ends a non-leap February at the fourth week', () => {

@@ -39,6 +39,24 @@ afterEach(() => {
 })
 
 describe('Telegram financeiro', () => {
+  it('oferece as 15 categorias de compra em botões aceitos pelo Telegram', async () => {
+    const { purchaseKeyboard } = await import('../_shared/telegram-finance.ts')
+    const { isFinancialCategory } = await import('../../../src/types.ts')
+    const id = '00000000-0000-4000-8000-000000000005'
+    const buttons = purchaseKeyboard(id).inline_keyboard.flat()
+    expect(buttons.map(button => button.text)).toEqual([
+      'Alimentação fora', 'Combustível', 'Veículo', 'Transporte', 'Saúde', 'Academia',
+      'Educação', 'Lazer', 'Vestuário', 'Tecnologia', 'Assinaturas', 'Presentes',
+      'Cuidados pessoais', 'Tarifas e impostos', 'Outros',
+    ])
+    for (const button of buttons) {
+      expect(new TextEncoder().encode(button.callback_data).length).toBeLessThanOrEqual(64)
+      expect(isFinancialCategory(button.callback_data.split(':')[2])).toBe(true)
+    }
+    expect(['receitas', 'transferencias'].every(isFinancialCategory)).toBe(true)
+    expect(['moradia', 'supermercado', 'compras', 'contas_assinaturas'].some(isFinancialCategory)).toBe(false)
+  })
+
   it('informa apenas os nomes de campos inválidos e somente no registro autenticado', async () => {
     const original = env.TELEGRAM_FINANCE_CHAT_ID
     try {
