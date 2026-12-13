@@ -18,5 +18,8 @@ verify_jwt = false
 [functions.finance-categorize]
 verify_jwt = true
 
+[functions.finance-telegram-webhook]
+verify_jwt = false
+
 [functions.finance-counselor]
 verify_jwt = true

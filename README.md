@@ -53,6 +53,79 @@ A implementação local prevê acionar a sincronização no evento Pluggy `item/
 
 O cron busca novamente os dados que o Pluggy já disponibilizou. Ele não força atualização bancária da conexão. A categorização de compras continua sendo uma etapa separada da importação.
 
+### Classificação pelo Telegram
+
+A migration `20261207180000_add_telegram_finance_classification.sql` cria uma fila privada de notificações para compras novas sem categoria. O primeiro sync de cada conexão só prepara a conexão; compras novas dos próximos eventos Pluggy geram mensagens no Telegram com botões de categoria. Ao tocar em uma categoria, a função `finance-telegram-webhook` grava `manual_category` somente para o usuário configurado e não sobrescreve uma categoria já escolhida.
+
+#### 1. Criar o bot e reunir os IDs
+
+1. No Telegram, abra `@BotFather`, envie `/newbot` e guarde o token retornado. Não publique esse token.
+2. Descubra seu ID numérico privado do Telegram (por exemplo, com `@userinfobot`). Esse será `TELEGRAM_FINANCE_CHAT_ID`.
+3. No Supabase, abra **Authentication > Users** e copie o UUID da sua conta. Esse será `TELEGRAM_FINANCE_USER_ID`.
+4. Gere um `TELEGRAM_WEBHOOK_SECRET` aleatório com 32 a 256 caracteres, usando somente letras, números, `_` ou `-`.
+
+#### 2. Cadastrar os secrets no painel Supabase
+
+Abra o projeto **PiresTracker** (`vwroeysxtkzryizzqnjq`) no [Dashboard do Supabase](https://supabase.com/dashboard/project/vwroeysxtkzryizzqnjq), entre em **Edge Functions > Secrets** e adicione estes pares de chave e valor:
+
+| Key | Value |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Token recebido do `@BotFather` |
+| `TELEGRAM_FINANCE_CHAT_ID` | Seu ID numérico privado do Telegram |
+| `TELEGRAM_FINANCE_USER_ID` | UUID da sua conta em **Authentication > Users** |
+| `TELEGRAM_WEBHOOK_SECRET` | Segredo aleatório criado no passo 4 |
+
+Salve os secrets. As Edge Functions leem esses valores do ambiente do projeto; não crie variáveis `VITE_` para eles e não os coloque no Git. O Supabase injeta `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` no runtime das Edge Functions. Consulte [secrets das Edge Functions](https://supabase.com/docs/guides/functions/secrets).
+
+Para o webhook de compras do Pluggy funcionar, confirme também nessa mesma página que já existem `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_WEBHOOK_SECRET` e `FINANCE_INTERNAL_SECRET`. A configuração do cron diário ainda usa os secrets do Vault descritos na seção **Sincronização Pluggy**.
+
+#### 3. Aplicar a migration e publicar as funções
+
+No terminal, a partir da raiz deste repositório, autentique e vincule o CLI ao projeto correto:
+
+```sh
+npx supabase login
+npx supabase link --project-ref vwroeysxtkzryizzqnjq
+```
+
+Confira primeiro quais migrations estão pendentes e o destino. `db push --dry-run` não aplica alterações; `db push --remote` pede confirmação antes de modificar o banco:
+
+```sh
+npx supabase db push --dry-run --remote
+npx supabase db push --remote
+```
+
+Isso aplica todas as migrations pendentes do repositório, incluindo `20261207180000_add_telegram_finance_classification.sql`; não cole essa migration manualmente no SQL Editor, para manter o histórico do CLI alinhado. Veja o fluxo oficial de [database migrations](https://supabase.com/docs/guides/deployment/database-migrations).
+
+Publique as funções atualizadas individualmente:
+
+```sh
+npx supabase functions deploy finance-sync
+npx supabase functions deploy finance-webhook
+npx supabase functions deploy finance-sync-scheduled
+npx supabase functions deploy finance-telegram-webhook
+```
+
+O `project-ref` no config local já aponta para `vwroeysxtkzryizzqnjq`. Antes de confirmar qualquer comando remoto, confira a linha `Target` do CLI. Consulte [deploy de Edge Functions](https://supabase.com/docs/guides/functions/deploy).
+
+#### 4. Registrar o webhook no Telegram
+
+Inicie uma conversa privada com o bot enviando `/start`. Após a publicação, rode no projeto vinculado:
+
+```sh
+npx supabase db query --remote --file supabase/scripts/register-telegram-webhook.sql
+```
+
+O script usa a credencial interna do Vault para solicitar o registro à função. A função valida o titular e o chat privado, recusa substituir um webhook de outro endereço e usa [setWebhook](https://core.telegram.org/bots/api#setwebhook) com os secrets das Edge Functions. Não copie os valores para o terminal.
+
+O `request_id` indica que a solicitação entrou na fila. Confira o resultado no SQL Editor, substituindo `123` pelo número recebido:
+
+```sql
+select status_code, content, timed_out from net._http_response where id = 123;
+```
+
+Aguarde o status HTTP 200 com `REGISTERED` e envie `/start` novamente para conferir a resposta do bot. O webhook Pluggy continua separado e deve apontar para `/functions/v1/finance-webhook`. Quando uma compra nova chegar, classifique-a tocando num botão da mensagem. Se o Telegram estiver temporariamente indisponível, as notificações ficam na fila para uma nova tentativa no próximo webhook Pluggy ou na reconciliação diária.
+
 Configure `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET` nos secrets das Edge Functions. O código usa `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` fornecidos pelo Supabase. Nunca coloque esses valores em variáveis `VITE_`.
 
 Para testar localmente, crie `supabase/functions/.env` com os dois secrets da Pluggy. Esse arquivo é ignorado pelo Git. Inicie o Supabase local e execute:

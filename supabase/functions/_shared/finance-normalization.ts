@@ -139,10 +139,6 @@ function optionalJsonRecord(row: Record<string, unknown>, key: string): Record<s
   return value === null || value === undefined ? {} : asRecord(value)
 }
 
-function copyJsonField(source: Record<string, unknown>, key: string): Json {
-  return source[key] === undefined ? null : toJson(source[key])
-}
-
 export function normalizeAccount(value: unknown, context: { userId: string; connectionId: string; itemId: string; syncedAt: string }): FinancialAccountImport {
   const row = asRecord(value)
   const externalAccountId = requiredUuid(row, 'id')

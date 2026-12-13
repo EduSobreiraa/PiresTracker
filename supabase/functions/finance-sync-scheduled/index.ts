@@ -1,5 +1,6 @@
 import { adminClient } from '../_shared/auth.ts'
 import { activeFinancialConnections, syncConnection } from '../_shared/internal-finance-sync.ts'
+import { deliverPendingFinancialTelegramNotifications } from '../_shared/telegram-finance.ts'
 import { handleOptions, jsonResponse } from '../_shared/http.ts'
 
 function sameSecret(left: string, right: string): boolean {
@@ -42,6 +43,7 @@ Deno.serve(async (request) => {
     for (const connection of byId.values()) {
       try {
         await syncConnection(connection.user_id, connection.id)
+        await deliverPendingFinancialTelegramNotifications(connection.user_id).catch(() => console.warn('TELEGRAM_DELIVERY_PENDING'))
         succeeded += 1
         const events = pendingByConnection.get(connection.id)
         if (events?.length) await admin.from('financial_webhook_events')

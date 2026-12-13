@@ -147,7 +147,7 @@ Deno.serve(async (request) => {
 
       const finishedAt = new Date().toISOString()
       const { error: connectionUpdateError } = await admin.from('financial_connections')
-        .update({ last_synced_at: finishedAt })
+        .update({ last_synced_at: finishedAt, telegram_notifications_enabled: true })
         .eq('id', connection.id)
         .eq('user_id', userId)
       if (connectionUpdateError) throw new Error('FINANCIAL_CONNECTION_UPDATE_FAILED')

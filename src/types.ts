@@ -47,13 +47,14 @@ export const financialCategoryLabels: Record<FinancialCategory, string> = {
   alimentacao: 'Alimentação', moradia: 'Moradia', transporte: 'Transporte', saude: 'Saúde', educacao: 'Educação', lazer: 'Lazer',
   compras: 'Compras', contas_assinaturas: 'Contas e assinaturas', tarifas_impostos: 'Tarifas e impostos', transferencias: 'Transferências', receitas: 'Receitas', outros: 'Outros',
 }
-export type FinancialConnection = { id: string; user_id: string; provider: 'pluggy'; external_item_id: string; institution_name: string; status: 'ACTIVE' | 'PENDING' | 'ERROR' | 'DISCONNECTED'; last_synced_at: string | null; classification_checkpoint_at: string | null; next_auto_sync_at: string | null; consent_expires_at: string | null; created_at: string; updated_at: string }
+export type FinancialConnection = { id: string; user_id: string; provider: 'pluggy'; external_item_id: string; institution_name: string; status: 'ACTIVE' | 'PENDING' | 'ERROR' | 'DISCONNECTED'; last_synced_at: string | null; classification_checkpoint_at: string | null; next_auto_sync_at: string | null; consent_expires_at: string | null; telegram_notifications_enabled?: boolean; created_at: string; updated_at: string }
 export type FinancialAccount = { id: string; user_id: string; connection_id: string; external_account_id: string; account_type: 'BANK' | 'CREDIT'; subtype: string | null; name: string; currency_code: string; balance: number | null; credit_limit: number | null; available_credit_limit: number | null; minimum_payment: number | null; balance_close_date: string | null; balance_due_date: string | null; details: Json; last_synced_at: string; created_at: string; updated_at: string }
 export type FinancialTransaction = { id: string; user_id: string; account_id: string; external_transaction_id: string; transaction_date: string; amount: number; currency_code: string; description: string; merchant_name: string | null; provider_type: string | null; operation_type: string | null; status: 'PENDING' | 'POSTED'; provider_category: string | null; manual_category: string | null; ai_category: FinancialCategory | null; ai_classified_at: string | null; is_necessary: boolean | null; installment_number: number | null; total_installments: number | null; purchase_date: string | null; external_bill_id: string | null; bill_post_date: string | null; bill_forecast_month: string | null; raw_metadata: Json; last_synced_at: string; created_at: string; updated_at: string }
 export type FinancialArchivedTransaction = { id: string; user_id: string; source_row: number; transaction_date: string; history: string; description: string; amount: number; balance: number; created_at: string }
 export type FinancialBill = { id: string; user_id: string; account_id: string; external_bill_id: string; due_date: string; closing_date: string | null; total_amount: number; currency_code: string; minimum_payment_amount: number | null; allows_installments: boolean | null; raw_metadata: Json; last_synced_at: string; created_at: string; updated_at: string }
 export type FinancialSyncExecution = { id: string; user_id: string; connection_id: string; status: 'RUNNING' | 'SUCCEEDED' | 'FAILED'; accounts_count: number; transactions_count: number; bills_count: number; error_code: string | null; started_at: string; finished_at: string | null }
 export type FinancialBudget = { id: string; user_id: string; month: string; monthly_limit: number; category_limits: Partial<Record<FinancialCategory, number>>; created_at: string; updated_at: string }
+export type FinancialTelegramNotification = { id: string; transaction_id: string; user_id: string; status: 'PENDING' | 'SENDING' | 'SENT' | 'CLASSIFIED'; attempts: number; claimed_at: string | null; sent_at: string | null; classified_at: string | null; error_code: string | null; created_at: string }
 
 type RoutineItemRow = Omit<RoutineItem, 'category' | 'user_id'> & { category: string; user_id: string; created_at: string }
 type CompletionRow = Omit<Completion, 'user_id'> & { user_id: string; created_at: string }
@@ -174,6 +175,12 @@ export type Database = {
         Row: FinancialBudget
         Insert: Omit<FinancialBudget, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string }
         Update: Partial<Omit<FinancialBudget, 'id' | 'user_id' | 'month' | 'created_at'>>
+        Relationships: []
+      },
+      financial_telegram_notifications: {
+        Row: FinancialTelegramNotification
+        Insert: Omit<FinancialTelegramNotification, 'id' | 'status' | 'attempts' | 'claimed_at' | 'sent_at' | 'classified_at' | 'error_code' | 'created_at'> & { id?: string; status?: FinancialTelegramNotification['status']; attempts?: number; claimed_at?: string | null; sent_at?: string | null; classified_at?: string | null; error_code?: string | null; created_at?: string }
+        Update: Partial<Omit<FinancialTelegramNotification, 'id' | 'transaction_id' | 'user_id' | 'created_at'>>
         Relationships: []
       }
     }

@@ -1,6 +1,9 @@
 import { adminClient } from '../_shared/auth.ts'
 import { syncConnection } from '../_shared/internal-finance-sync.ts'
+import { deliverPendingFinancialTelegramNotifications } from '../_shared/telegram-finance.ts'
 import { jsonResponse } from '../_shared/http.ts'
+
+declare const EdgeRuntime: { waitUntil(task: Promise<void>): void }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -28,6 +31,7 @@ async function processEvent(eventId: string, userId: string, connectionId: strin
   const admin = adminClient()
   try {
     await syncConnection(userId, connectionId)
+    await deliverPendingFinancialTelegramNotifications(userId).catch(() => console.warn('TELEGRAM_DELIVERY_PENDING'))
     await admin.from('financial_webhook_events')
       .update({ status: 'SUCCEEDED', processed_at: new Date().toISOString(), error_code: null })
       .eq('event_id', eventId)
