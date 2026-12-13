@@ -1,0 +1,76 @@
+.app-shell {
+  --line: #e1e5e8;
+  --muted: #505961;
+  --green: #204c43;
+  --color-ink: #204c43;
+  --color-muted: #505961;
+  --color-moss: #eff6f4;
+  --rail: clamp(190px, 15.2vw, 232px);
+  --gutter: clamp(22px, 2.4vw, 38px);
+  --top: 56px;
+  min-height: 100dvh;
+  background: #f8fafa;
+  color: #10151d;
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+
+  button:enabled, summary { cursor: pointer; }
+  button:disabled { opacity: .45; }
+  :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+  .app-header, nav, nav button, .brand, .status { display: flex; align-items: center; }
+  .app-header { position: sticky; top: 0; z-index: 2; background: white; border-bottom: 1px solid var(--line); padding-right: var(--gutter); height: var(--top); }
+  .brand { width: var(--rail); padding-left: 22px; gap: 9px; font-size: 17px; font-weight: 650; letter-spacing: -.035em; height: 100%; flex-shrink: 0; }
+  &.with-sidebar .brand { border-right: 1px solid var(--line); }
+  .brand button { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 6px; color: white; background: #203e38; }
+  .brand button:hover { background: #30635a; }
+  .app-header nav { height: 100%; padding-left: calc(var(--gutter) - 6px); gap: 12px; }
+  .app-header nav button { height: calc(100% + 1px); padding: 2px 9px 0; border-bottom: 2px solid transparent; color: #41474b; white-space: nowrap; }
+  .app-header nav button[aria-current] { border-color: var(--green); color: #11161d; font-weight: 600; }
+  nav button:hover { background: #f6f8f8; }
+  .status { margin-left: auto; color: var(--muted); gap: 7px; }
+  .sign-out { display: flex; align-items: center; gap: 5px; padding: 6px 10px; margin-left: 8px; border-left: 1px solid var(--line); color: var(--green); }
+  .app-sidebar { position: fixed; inset: var(--top) auto 0 0; width: var(--rail); background: white; border-right: 1px solid var(--line); padding: 22px 14px; }
+  .app-sidebar nav { flex-direction: column; align-items: stretch; gap: 4px; }
+  .app-sidebar nav button { padding: 9px 10px; gap: 9px; border-radius: 6px; font-weight: 500; }
+  .app-sidebar nav button[aria-current] { background: #f2f4f5; }
+  > main { padding: 27px var(--gutter) 44px; max-width: 1180px; display: grid; gap: 20px; grid-template-columns: minmax(0,1fr); }
+  &.with-sidebar > main { margin-left: var(--rail); }
+  h1 { font-size: 28px; letter-spacing: -.045em; line-height: 1.25; font-weight: 700; }
+  h1 + p { color: var(--muted); margin: 3px 0 4px; }
+  .panel { border: 1px solid #dfe4e6; border-radius: 10px; background: white; box-shadow: 0 1px 2px rgb(15 28 41 / 6%); padding: 17px; min-width: 0; }
+  .panel h2 { font-weight: 620; font-size: 15px; letter-spacing: -.025em; }
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+  .action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: white; border-radius: 8px; color: var(--green); font-weight: 550; padding: 9px 12px; }
+  .action:hover { background: #eff6f4; }
+  .action-primary { border-color: var(--green); }
+  .icon-action { padding: 8px; }
+  .progress-track { display: block; width: 100%; height: 7px; margin-top: 8px; overflow: hidden; border-radius: 10px; background: #e5e8eb; appearance: none; border: 0; }
+  .progress-track::-webkit-progress-bar { background: #e5e8eb; }
+  .progress-track::-webkit-progress-value { background: #2a9d77; border-radius: 10px; }
+  .progress-track::-moz-progress-bar { background: #2a9d77; border-radius: 10px; }
+
+  @media (max-width: 1023px) {
+    .app-sidebar, .brand button { display: none; }
+    &.with-sidebar > main { margin: 0 auto; }
+    > main { max-width: 760px; }
+    &.with-sidebar .brand { border: none; }
+    .brand { width: auto; padding-left: var(--gutter); }
+  }
+  @media (max-width: 850px) {
+    .app-header { height: auto; flex-wrap: wrap; padding: 0; }
+    .brand, .status { height: 52px; }
+    .status { padding-right: var(--gutter); font-size: 12px; }
+    .app-header nav { height: 43px; order: 3; width: 100%; justify-content: center; padding: 0; border-top: 1px solid var(--line); }
+    .app-header nav button { justify-content: center; flex: 1; padding-inline: 0; }
+  }
+  @media (max-width: 600px) {
+    & { --gutter: 14px; }
+    .brand { font-size: 15px; }
+    .sign-out { margin-left: 0; padding-right: 0; }
+    > main { padding-top: 20px; gap: 14px; }
+    h1 { font-size: 24px; }
+    .panel { padding: 14px; }
+  }
+}

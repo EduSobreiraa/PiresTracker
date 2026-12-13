@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import AuthScreen, { Mark } from './AuthScreen'
+import AuthScreen from './AuthScreen'
+import AppShell from './AppShell'
+import './workspace.css'
 import { bahiaToday, weekStart } from './domain'
 import { createDataAccess } from './data'
 import { configurationError, supabase } from './supabase'
@@ -189,22 +191,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f8f5]">
-      <div className="mx-auto max-w-6xl px-4 pb-12 pt-5 sm:px-8 sm:pt-8">
-        <header className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3"><Mark /><div><p className="text-lg font-semibold tracking-tight">Minha Rotina</p><p className="text-xs text-muted">Uma semana de cada vez</p></div></div>
-          <div className="flex items-center gap-2">{!supabase && <span className="text-xs text-muted">Demonstração local · não sincroniza</span>}{supabase && session && <button onClick={() => void signOut()} className="rounded-full border border-[#dce5dd] px-4 py-2 text-sm font-medium hover:bg-white">Sair</button>}</div>
-        </header>
-
-        <nav aria-label="Navegação principal" className="mt-5 flex w-full gap-1 overflow-x-auto border-b border-[#e4eae4] sm:w-fit">
-          <button aria-current={section === 'routine' ? 'page' : undefined} onClick={() => setSection('routine')} className={`-mb-px flex-1 whitespace-nowrap border-b-2 px-3 py-3 text-sm transition-colors sm:flex-none sm:px-4 ${section === 'routine' ? 'border-ink font-semibold text-ink' : 'border-transparent font-medium text-muted hover:text-ink'}`}>Minha Rotina</button>
-          <button aria-current={section === 'projects' ? 'page' : undefined} onClick={() => setSection('projects')} className={`-mb-px flex-1 whitespace-nowrap border-b-2 px-3 py-3 text-sm transition-colors sm:flex-none sm:px-4 ${section === 'projects' ? 'border-ink font-semibold text-ink' : 'border-transparent font-medium text-muted hover:text-ink'}`}>Meus Projetos</button>
-          <button onClick={() => setSection('finance')} className="-mb-px flex-1 whitespace-nowrap border-b-2 border-transparent px-3 py-3 text-sm font-medium text-muted transition-colors hover:text-ink sm:flex-none sm:px-4">Finanças</button>
-        </nav>
-
-        <Suspense fallback={<main className="mt-8 rounded-2xl border border-[#e4eae4] bg-white p-6 text-sm text-muted" role="status">Carregando…</main>}>{section === 'projects' ? <main className="mt-8"><Projects tree={projectTree} loading={projectLoading} error={projectError} {...projectActions} /></main> : <RoutineView selectedDate={selectedDate} onSelectDate={setSelectedDate} items={items} completions={completions} loading={loading} error={error} authError={authError} clockNow={clockNow} dialogItem={dialogItem} events={events} eventsLoading={eventsLoading} eventsError={eventsError} onToggle={(item) => void toggle(item)} onAddActivity={() => setDialogItem(null)} onEditActivity={setDialogItem} onCloseDialog={() => setDialogItem(undefined)} onSaveItem={saveItem} onArchiveItem={archiveItem} onSaveEvent={saveEvent} onDeleteEvent={deleteEvent} />}</Suspense>
-      </div>
-    </div>
+    <AppShell section={section} authenticated={Boolean(supabase && session)} onNavigate={setSection} onSignOut={() => void signOut()}>
+        <Suspense fallback={<main role="status">Carregando…</main>}>{section === 'projects' ? <main><Projects tree={projectTree} loading={projectLoading} error={projectError} {...projectActions} /></main> : <RoutineView selectedDate={selectedDate} onSelectDate={setSelectedDate} items={items} completions={completions} loading={loading} error={error} authError={authError} clockNow={clockNow} dialogItem={dialogItem} events={events} eventsLoading={eventsLoading} eventsError={eventsError} onToggle={(item) => void toggle(item)} onAddActivity={() => setDialogItem(null)} onEditActivity={setDialogItem} onCloseDialog={() => setDialogItem(undefined)} onSaveItem={saveItem} onArchiveItem={archiveItem} onSaveEvent={saveEvent} onDeleteEvent={deleteEvent} />}</Suspense>
+    </AppShell>
   )
 }
 

@@ -2,6 +2,8 @@
 
 Aplicativo web instalável para consultar a semana, acompanhar estudos e academia, e manter compromissos recorrentes.
 
+Minha Rotina, Meus Projetos e Finanças compartilham o cabeçalho, a navegação e o padrão visual de cartões e ações. No desktop, o menu lateral pode ser recolhido; no celular, as abas ficam no topo. A rotina apresenta a semana acima da agenda e do resumo, e os projetos mantêm etapas e tarefas expansíveis.
+
 ## Executar localmente
 
 Instale as dependências e inicie o servidor:

@@ -3,29 +3,15 @@ import { bahiaToday } from './domain'
 import { currentCardBill, financialCleanupCutoff, isNotFutureCreditTransaction, needsFinancialCategory } from './finance-history'
 import type { createDataAccess, FinancialWorkspace } from './data'
 import { financialCategories, financialCategoryLabels, isFinancialCategory, type FinancialAccount, type FinancialConnection, type FinancialSyncExecution, type FinancialTransaction } from './types'
-import { ChartColumn, ChevronDown, ChevronLeft, ChevronRight, CreditCard, Flame, FolderClosed, House, Landmark, LogOut, Menu, RefreshCw } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, CreditCard, Flame, Landmark, RefreshCw } from 'lucide-react'
 import FinanceCharts from './FinanceCharts'
 import { summarizeMonth } from './finance-summary'
+import AppShell from './AppShell'
 import './finance.css'
 
 type FinanceAccess = Pick<ReturnType<typeof createDataAccess>, 'loadFinancialWorkspace' | 'syncFinancialConnection' | 'saveFinancialCategory' | 'saveFinancialNecessity' | 'saveFinancialBudget'>
 
 type Navigate = (section: 'routine' | 'projects' | 'finance') => void
-
-function Navigation({ sidebar, onNavigate }: { sidebar?: boolean; onNavigate: Navigate }) {
-  const links = [
-    { label: 'Minha Rotina', section: 'routine', icon: House },
-    { label: 'Meus Projetos', section: 'projects', icon: FolderClosed },
-    { label: 'Finanças', section: 'finance', icon: ChartColumn },
-  ] as const
-  return <nav aria-label={sidebar ? 'Menu lateral' : 'Navegação principal'}>
-    {links.map(({ label, section, icon: Icon }) =>
-      <button key={section} aria-current={section === 'finance' ? 'page' : undefined}
-        onClick={() => { onNavigate(section); window.scrollTo(0, 0) }}>
-        {sidebar && <Icon size={17} strokeWidth={1.65} aria-hidden />}{label}
-      </button>)}
-  </nav>
-}
 
 export default function FinanceView({ dataAccess, authenticated, onNavigate, onSignOut }: {
   dataAccess: FinanceAccess
@@ -33,7 +19,6 @@ export default function FinanceView({ dataAccess, authenticated, onNavigate, onS
   onNavigate: Navigate
   onSignOut: () => void
 }) {
-  const [sidebar, setSidebar] = useState(true)
   const [expanded, setExpanded] = useState(false)
   const pending = useRef<HTMLDetailsElement>(null)
   const budgetDialog = useRef<HTMLDialogElement>(null)
@@ -196,24 +181,11 @@ export default function FinanceView({ dataAccess, authenticated, onNavigate, onS
     setBudgetEditing(true)
   }
 
-  return <div id="financas" className={sidebar ? 'with-sidebar' : ''}>
-    <header>
-      <div className="brand">
-        <button aria-label="Menu lateral" aria-expanded={sidebar} aria-controls="sidebar"
-          onClick={() => setSidebar(!sidebar)}><Menu size={17} aria-hidden /></button>
-        Minha Rotina
-      </div>
-      <Navigation onNavigate={onNavigate} />
-      <div className="status">
-        {authenticated ? <>
-          <RefreshCw size={15} aria-hidden className={syncingConnectionId ? 'motion-safe:animate-spin' : ''} />
-          <span className="hidden sm:inline">Open Finance</span>
-          <span role="status" className="hidden lg:inline">{syncingConnectionId ? '· Sincronizando…' : latestSync ? `· Última sincronização ${formatTimestamp(latestSync)}` : ''}</span>
-          <button className="sign-out" onClick={onSignOut}><LogOut size={15} aria-hidden /> Sair</button>
-        </> : 'Demonstração local'}
-      </div>
-    </header>
-    <aside id="sidebar" hidden={!sidebar}><Navigation sidebar onNavigate={onNavigate} /></aside>
+  return <AppShell section="finance" authenticated={authenticated} onNavigate={onNavigate} onSignOut={onSignOut} status={<>
+    <RefreshCw size={15} aria-hidden className={syncingConnectionId ? 'motion-safe:animate-spin' : ''} />
+    <span className="hidden sm:inline">Open Finance</span>
+    <span role="status" className="hidden lg:inline">{syncingConnectionId ? '· Sincronizando…' : latestSync ? `· Última sincronização ${formatTimestamp(latestSync)}` : ''}</span>
+  </>}>
     <main aria-labelledby="finance-heading">
       <div className="toolbar">
         <div>
@@ -379,7 +351,7 @@ export default function FinanceView({ dataAccess, authenticated, onNavigate, onS
         </form>
       </dialog>}
     </main>
-  </div>
+  </AppShell>
 }
 
 function CreditAccountPanel({ account, institution, bill, transactions }: {
