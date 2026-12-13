@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import { createDataAccess } from './data'
+import { summarizeMonth } from './finance-summary'
 import { currentCardBill, isMonthlyExpense, isNotFutureCreditTransaction, keepFinancialTransaction, needsFinancialCategory } from './finance-history'
 import type { Database } from './types'
 
@@ -51,6 +52,28 @@ describe('financial presentation', () => {
 })
 
 describe('monthly spending', () => {
+  it('uses the same settled BRL outflows for the total, weeks and categories', () => {
+    const accounts = new Map([['bank', { account_type: 'BANK' as const }], ['card', { account_type: 'CREDIT' as const }]])
+    const debit = { account_id: 'bank', amount: -80, currency_code: 'BRL', status: 'POSTED' as const,
+      operation_type: 'PAGAMENTO', transaction_date: '2026-12-07', manual_category: 'alimentacao' }
+    const summary = summarizeMonth('2026-12-01', '2026-12-31', [
+      debit,
+      { ...debit, account_id: 'card', amount: 120 },
+      { ...debit, amount: -120, operation_type: 'PAGAMENTO_FATURA', transaction_date: '2026-12-31', manual_category: null },
+      { ...debit, currency_code: 'USD' },
+      { ...debit, transaction_date: '2026-11-30' },
+    ], accounts)
+    expect(summary.spent).toBe(200)
+    expect(summary.weeks.map(week => week.amount)).toEqual([80, 0, 0, 0, 120])
+    expect(summary.categories).toEqual([{ name: 'Sem categoria', amount: 120 }, { name: 'Alimentação', amount: 80 }])
+  })
+
+  it('ends a non-leap February at the fourth week', () => {
+    const summary = summarizeMonth('2027-02-01', '2027-02-28', [], new Map())
+    expect(summary.weeks.map(week => week.label)).toEqual(['1–7', '8–14', '15–21', '22–28'])
+    expect(summary.categories).toEqual([])
+  })
+
   it('counts bank outflows, including invoice payments, but not credit-card entries', () => {
     const posted = { status: 'POSTED' as const, transaction_date: '2026-12-06' }
     expect(isMonthlyExpense({ ...posted, amount: -132, manual_category: null, operation_type: 'PAGAMENTO' }, 'BANK', '2026-12-07')).toBe(true)

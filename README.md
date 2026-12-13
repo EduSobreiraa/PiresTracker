@@ -13,6 +13,8 @@ npm run dev
 
 Sem variáveis do Supabase, o app usa o modo de demonstração local. Ele salva os dados no navegador e não sincroniza entre dispositivos.
 
+A aba Finanças exibe os saldos e as faturas atuais, além dos gastos em reais e do orçamento do mês selecionado, a partir de novembro de 2026. O botão **Categorizar** abre as movimentações sem categoria de todo o período. Os gráficos usam saídas bancárias efetivadas, incluindo o pagamento da fatura, sem somar as compras do cartão em duplicidade.
+
 Para usar o Supabase, copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`. Use somente a chave publicável no frontend. Nunca use uma chave `service_role`.
 
 O acesso usa [GitHub OAuth pelo Supabase](https://supabase.com/docs/guides/auth/social-login/auth-github). Entrar no painel Supabase com GitHub não configura automaticamente o login GitHub do aplicativo. Crie uma OAuth App em [GitHub Developer Settings](https://github.com/settings/developers), use a URL do app como Homepage URL e cadastre este callback:
